@@ -1,0 +1,265 @@
+{
+  "version": "1.0",
+  "terms": [
+    {
+      "term": "modern",
+      "decision": "which look/style is meant",
+      "category": "style"
+    },
+    {
+      "term": "quickly",
+      "decision": "what timeline/deadline is expected",
+      "category": "deadline"
+    },
+    {
+      "term": "simple",
+      "decision": "which features are in/out of scope",
+      "category": "scope"
+    },
+    {
+      "term": "clean",
+      "decision": "which aesthetic/minimalism level",
+      "category": "style"
+    },
+    {
+      "term": "user-friendly",
+      "decision": "which usability standards/accessibility level",
+      "category": "style"
+    },
+    {
+      "term": "intuitive",
+      "decision": "which interaction patterns/mental models",
+      "category": "style"
+    },
+    {
+      "term": "seamless",
+      "decision": "which integrations/transitions are expected",
+      "category": "scope"
+    },
+    {
+      "term": "robust",
+      "decision": "which reliability/uptime/failure handling",
+      "category": "scope"
+    },
+    {
+      "term": "scalable",
+      "decision": "which load/growth expectations",
+      "category": "scope"
+    },
+    {
+      "term": "fast",
+      "decision": "which performance benchmarks/SLAs",
+      "category": "scope"
+    },
+    {
+      "term": "secure",
+      "decision": "which threat model/compliance standards",
+      "category": "scope"
+    },
+    {
+      "term": "beautiful",
+      "decision": "which visual design language/brand alignment",
+      "category": "style"
+    },
+    {
+      "term": "elegant",
+      "decision": "which refinement/animation/micro-interaction level",
+      "category": "style"
+    },
+    {
+      "term": "minimal",
+      "decision": "which features/content are excluded",
+      "category": "scope"
+    },
+    {
+      "term": "comprehensive",
+      "decision": "which edge cases/roles/permissions included",
+      "category": "scope"
+    },
+    {
+      "term": "flexible",
+      "decision": "which customization/configuration points",
+      "category": "scope"
+    },
+    {
+      "term": "customizable",
+      "decision": "which settings/themes/user preferences",
+      "category": "scope"
+    },
+    {
+      "term": "responsive",
+      "decision": "which breakpoints/device targets",
+      "category": "style"
+    },
+    {
+      "term": "mobile-first",
+      "decision": "which progressive enhancement strategy",
+      "category": "style"
+    },
+    {
+      "term": "accessible",
+      "decision": "which WCAG level/assistive tech support",
+      "category": "style"
+    },
+    {
+      "term": "engaging",
+      "decision": "which gamification/interaction patterns",
+      "category": "style"
+    },
+    {
+      "term": "delightful",
+      "decision": "which animation/sound/haptic details",
+      "category": "style"
+    },
+    {
+      "term": "innovative",
+      "decision": "which novel tech/approach vs proven",
+      "category": "scope"
+    },
+    {
+      "term": "cutting-edge",
+      "decision": "which experimental vs stable stack",
+      "category": "scope"
+    },
+    {
+      "term": "future-proof",
+      "decision": "which upgrade/maintenance commitments",
+      "category": "scope"
+    },
+    {
+      "term": "maintainable",
+      "decision": "which code standards/docs/team skills",
+      "category": "scope"
+    },
+    {
+      "term": "extensible",
+      "decision": "which plugin/hook/extension points",
+      "category": "scope"
+    },
+    {
+      "term": "modular",
+      "decision": "which service/component boundaries",
+      "category": "scope"
+    },
+    {
+      "term": "integrated",
+      "decision": "which third-party systems/APIs",
+      "category": "scope"
+    },
+    {
+      "term": "automated",
+      "decision": "which manual steps remain",
+      "category": "scope"
+    },
+    {
+      "term": "intelligent",
+      "decision": "which AI/ML capabilities vs rules",
+      "category": "scope"
+    },
+    {
+      "term": "smart",
+      "decision": "which logic/personalization/automation",
+      "category": "scope"
+    },
+    {
+      "term": "personalized",
+      "decision": "which user segments/data signals",
+      "category": "scope"
+    },
+    {
+      "term": "adaptive",
+      "decision": "which context/behavior triggers",
+      "category": "scope"
+    },
+    {
+      "term": "dynamic",
+      "decision": "which real-time vs static content",
+      "category": "scope"
+    },
+    {
+      "term": "real-time",
+      "decision": "which latency/consistency requirements",
+      "category": "scope"
+    },
+    {
+      "term": "live",
+      "decision": "which streaming/polling/websocket needs",
+      "category": "scope"
+    },
+    {
+      "term": "instant",
+      "decision": "which perceived vs actual latency targets",
+      "category": "scope"
+    },
+    {
+      "term": "effortless",
+      "decision": "which friction points to remove",
+      "category": "style"
+    },
+    {
+      "term": "frictionless",
+      "decision": "which steps/confirmations to eliminate",
+      "category": "style"
+    },
+    {
+      "term": "streamlined",
+      "decision": "which workflow steps to combine/remove",
+      "category": "scope"
+    },
+    {
+      "term": "optimized",
+      "decision": "which metrics to maximize/minimize",
+      "category": "scope"
+    },
+    {
+      "term": "efficient",
+      "decision": "which resource/cost constraints",
+      "category": "scope"
+    },
+    {
+      "term": "cost-effective",
+      "decision": "which budget/total cost of ownership",
+      "category": "budget"
+    },
+    {
+      "term": "affordable",
+      "decision": "which price tier/licensing model",
+      "category": "budget"
+    },
+    {
+      "term": "enterprise-grade",
+      "decision": "which SLAs/support/compliance features",
+      "category": "scope"
+    },
+    {
+      "term": "production-ready",
+      "decision": "which monitoring/alerting/rollback needs",
+      "category": "scope"
+    },
+    {
+      "term": "powerful",
+      "decision": "which capabilities/performance level",
+      "category": "scope"
+    },
+    {
+      "term": "reliable",
+      "decision": "which uptime/failure recovery standards",
+      "category": "scope"
+    },
+    {
+      "term": "custom",
+      "decision": "which bespoke vs off-the-shelf components",
+      "category": "scope"
+    },
+    {
+      "term": "premium",
+      "decision": "which quality tier/price positioning",
+      "category": "budget"
+    },
+    {
+      "term": "professional",
+      "decision": "which polish/standards level",
+      "category": "style"
+    }
+  ]
+}

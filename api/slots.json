@@ -1,0 +1,125 @@
+﻿{
+  "version": "1.0",
+  "slots": [
+    {
+      "id": "deliverables",
+      "name": "Deliverables",
+      "definition": "What will be built and handed over (pages, components, features, documents)",
+      "confirmed_when": "At least one concrete deliverable named (e.g., \"5-page website\", \"React dashboard\", \"Figma prototype\")",
+      "blocker": true,
+      "question": "What exactly should be delivered — list every page, component, feature, or document?",
+      "rank": 1,
+      "category": "scope"
+    },
+    {
+      "id": "pages",
+      "name": "Pages / Screens",
+      "definition": "Specific pages or screens included in the deliverable",
+      "confirmed_when": "At least one page/screen named with purpose (e.g., \"Home, About, Contact, Dashboard, Settings\")",
+      "blocker": true,
+      "question": "Which pages or screens are needed, and what is the purpose of each?",
+      "rank": 2,
+      "category": "scope"
+    },
+    {
+      "id": "features",
+      "name": "Features / Functionality",
+      "definition": "Interactive capabilities, user flows, and system behaviors",
+      "confirmed_when": "At least one feature described with trigger and outcome (e.g., \"User signs up → email verification → dashboard access\")",
+      "blocker": true,
+      "question": "What are the key features — describe each as \"user does X → system does Y\"?",
+      "rank": 3,
+      "category": "scope"
+    },
+    {
+      "id": "content_owner",
+      "name": "Content Owner",
+      "definition": "Who provides copy, images, videos, and other content assets",
+      "confirmed_when": "A person or role is named (e.g., \"Client provides all copy\", \"We write copy, client approves\")",
+      "blocker": false,
+      "question": "Who writes/provides the text, images, and media for each page?",
+      "rank": 4,
+      "category": "content"
+    },
+    {
+      "id": "assets",
+      "name": "Assets / Media",
+      "definition": "Logos, icons, photos, illustrations, videos, fonts, brand guidelines",
+      "confirmed_when": "At least one asset type and source identified (e.g., \"Client provides logo SVG\", \"We source stock photos\")",
+      "blocker": false,
+      "question": "What brand assets, images, or media are needed and who provides them?",
+      "rank": 5,
+      "category": "content"
+    },
+    {
+      "id": "deadline",
+      "name": "Deadline / Launch Date",
+      "definition": "Target date or event for launch or handover",
+      "confirmed_when": "A specific date, event, or relative timeline given (e.g., \"Launch by March 15\", \"Before Diwali\", \"6 weeks from kickoff\")",
+      "blocker": true,
+      "question": "What is the hard deadline or target launch date?",
+      "rank": 6,
+      "category": "deadline"
+    },
+    {
+      "id": "budget",
+      "name": "Budget / Cost Range",
+      "definition": "Approved or indicative budget for the project",
+      "confirmed_when": "A currency amount or range stated (e.g., \"$10k-15k\", \"Under ₹5 lakh\", \"Fixed price $8k\")",
+      "blocker": false,
+      "question": "What is the budget range or fixed price for this project?",
+      "rank": 7,
+      "category": "budget"
+    },
+    {
+      "id": "acceptance",
+      "name": "Acceptance Criteria",
+      "definition": "Measurable conditions that define when the work is done",
+      "confirmed_when": "At least one testable criterion given (e.g., \"Loads in <3s on 4G\", \"Passes WCAG AA\", \"Zero console errors\")",
+      "blocker": false,
+      "question": "What specific criteria must be met for you to accept the deliverable?",
+      "rank": 8,
+      "category": "scope"
+    },
+    {
+      "id": "approver",
+      "name": "Approver / Sign-off",
+      "definition": "Who has authority to approve milestones and final delivery",
+      "confirmed_when": "A person or role named (e.g., \"Marketing Director signs off\", \"Founder approves\")",
+      "blocker": false,
+      "question": "Who approves designs, milestones, and final launch?",
+      "rank": 9,
+      "category": "scope"
+    },
+    {
+      "id": "revisions",
+      "name": "Revisions Included",
+      "definition": "Number of revision rounds included at each stage",
+      "confirmed_when": "A number or policy stated (e.g., \"2 design rounds, 1 dev round\", \"Unlimited until sign-off\")",
+      "blocker": false,
+      "question": "How many revision rounds are included at design and development stages?",
+      "rank": 10,
+      "category": "scope"
+    },
+    {
+      "id": "hosting",
+      "name": "Hosting / Deployment",
+      "definition": "Where and how the site/app will be hosted",
+      "confirmed_when": "A platform or responsibility named (e.g., \"Vercel (we manage)\", \"Client AWS account\", \"Netlify\")",
+      "blocker": false,
+      "question": "Where will this be hosted and who manages the deployment?",
+      "rank": 11,
+      "category": "content"
+    },
+    {
+      "id": "maintenance",
+      "name": "Maintenance / Support",
+      "definition": "Post-launch support, updates, SLA, and ongoing costs",
+      "confirmed_when": "A support tier or duration named (e.g., \"30 days free bug fixes\", \"Monthly retainer ₹15k\", \"None\")",
+      "blocker": false,
+      "question": "What ongoing support or maintenance is expected after launch?",
+      "rank": 12,
+      "category": "content"
+    }
+  ]
+}
