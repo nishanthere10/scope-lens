@@ -46,11 +46,16 @@ def jwt_secret() -> str:
     Required in production. In development an ephemeral per-process key is
     used so a fresh checkout runs without any secret setup - tokens simply do
     not survive a restart.
+
+    HS256 needs a key of at least 32 bytes to have the strength it claims,
+    so a short key is refused in production rather than accepted quietly.
     """
     secret = os.getenv("SCOPELENS_JWT_SECRET", "").strip()
     if secret:
+        if len(secret.encode()) < 32 and is_production():
+            raise RuntimeError("SCOPELENS_JWT_SECRET must be at least 32 bytes in production")
         return secret
-    if os.getenv("SCOPELENS_ENV", "development").lower() == "production":
+    if is_production():
         raise RuntimeError("SCOPELENS_JWT_SECRET must be set in production")
     return "scopelens-dev-insecure-jwt-secret-do-not-use-in-production"
 
@@ -58,6 +63,15 @@ def jwt_secret() -> str:
 def frontend_url() -> str:
     """Where the browser is sent after an OAuth round trip."""
     return os.getenv("SCOPELENS_FRONTEND_URL", "http://localhost:3000").rstrip("/")
+
+
+def api_base_url() -> str:
+    """Public base URL of this API.
+
+    The OAuth ``redirect_uri`` is built from it and must match the URI
+    registered with the provider exactly.
+    """
+    return os.getenv("SCOPELENS_API_URL", "http://localhost:8000").rstrip("/")
 
 
 def is_production() -> bool:

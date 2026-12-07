@@ -107,10 +107,17 @@ def read_session() -> Iterator[Session]:
 
 
 def get_db() -> Iterator[Session]:
-    """FastAPI dependency yielding a request-scoped session."""
+    """FastAPI dependency yielding a request-scoped session.
+
+    Routes commit explicitly, so a failure after a partial write must not
+    leave the transaction open: an exception rolls it back.
+    """
     session = get_session_factory()()
     try:
         yield session
+    except Exception:
+        session.rollback()
+        raise
     finally:
         session.close()
 

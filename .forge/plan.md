@@ -100,17 +100,31 @@ tamper/reorder tests keep guarding it.
       concurrent analyses cannot fork the audit chain
 
 ### 2.1 Auth: OAuth + Magic Links
-- [ ] **Plan** `2.1.auth` — Custom sync SQLAlchemy auth (not `fastapi-users`: its SQLAlchemy adapter
+- [x] **Plan** `2.1.auth` — Custom sync SQLAlchemy auth (not `fastapi-users`: its SQLAlchemy adapter
       is async-only, which conflicts with the sync `TestClient` suite). Tables: `users`,
       `refresh_tokens`, `magic_links`, `oauth_states`
-- [ ] **Build** `2.1.auth` — `api/auth.py`; `/auth/*` routes; JWT access (15 min) + rotating refresh;
+- [x] **Build** `2.1.auth` — `api/auth.py`; `/auth/*` routes; JWT access (15 min) + rotating refresh;
       magic link (15 min, single-use, hashed); Google/GitHub OAuth with server-side `state`;
       `require_user` dependency; `frontend/src/lib/auth.ts`, `/login`, `/auth/callback`
-- [ ] **Test** `2.1.auth` — `tests/test_auth.py`: token issue/validate/expiry, magic-link single-use,
-      refresh rotation, logout revocation, OAuth state, user enumeration
-- [ ] **Check** `2.1.auth` — `pytest -q` + `npm run build` green
-- [ ] **Verify** `2.1.auth` — Live sign-in → `/auth/me` → refresh → logout → revoked token rejected
-- [ ] **Polish** `2.1.auth` — Rate limiting on auth endpoints; unconfigured providers return 503, never crash
+- [x] **Test** `2.1.auth` — `tests/test_auth.py`: 36 tests — token issue/validate/expiry, magic-link
+      single-use + expiry, refresh rotation, logout revocation, OAuth state (unknown/replayed/
+      wrong-provider), user enumeration; `frontend/src/lib/auth.test.ts` (8) + `login.a11y.test.tsx` (5)
+- [x] **Check** `2.1.auth` — `ruff check .` → 0; `mypy api` → 0; `pytest -q` → **110 passed**;
+      `npm run lint` → 0; `npx tsc --noEmit` → 0; `npx vitest run` → **22 passed**; `npm run build` → 0
+- [x] **Verify** `2.1.auth` — Live against uvicorn: magic link → 202 → verify → tokens → `/auth/me`
+      → 200; refresh rotates (old token → 401); logout → 204 then refresh → 401; link replay → 400;
+      `/auth/me` without bearer → 401; unconfigured OAuth → 503. Frontend `/login` → 200 with the
+      form rendered; `/app/dashboard` and `/auth/callback` → 200
+- [x] **Polish** `2.1.auth` — Rate limiting on auth endpoints (per caller + per mailbox);
+      unconfigured providers return 503, never crash; HS256 keys under 32 bytes refused in production;
+      OAuth tokens travel in the URL fragment so they stay out of server logs; `Authorization`
+      added to the CORS allow-list
+
+> **Note:** OAuth is implemented directly against the Google/GitHub endpoints with `httpx` rather
+> than through Authlib — one fewer dependency, fully synchronous, and the state check (the part
+> that actually matters for CSRF) is ours. PKCE is not used: these are confidential clients whose
+> code can only be redeemed with the server-held client secret.
+
 
 ### 2.2 Project CRUD
 - [ ] **Plan** `2.2.projects` — `projects` + `analyses` models; every query scoped by `user_id`

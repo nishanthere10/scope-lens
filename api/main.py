@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from api.agent import default_slot_results, run_analysis
 from api.audit import create_audit_entry, init_db
+from api.auth import router as auth_router
 from api.models import AnalyzeRequest, AnalyzeResponse, RequestType
 from api.score import calculate_completeness
 
@@ -39,8 +40,12 @@ app.add_middleware(
     allow_origins=_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    # Authorization carries the access token; the frontend origin is not
+    # the API origin, so the header has to be allowed explicitly.
+    allow_headers=["Content-Type", "Authorization"],
 )
+
+app.include_router(auth_router)
 
 
 def _note_for(request: AnalyzeRequest) -> str | None:

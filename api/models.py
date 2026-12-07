@@ -1,9 +1,14 @@
 """Pydantic v2 contracts shared by the API, the agent and the frontend types."""
 
+import re
 from enum import Enum
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field, model_validator
+
+# Deliberately permissive: enough to catch typos without pulling in
+# email-validator, and it never rejects an address a real provider issued.
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class PointStatus(str, Enum):
@@ -138,3 +143,67 @@ class AnalyzeResponse(BaseModel):
     lexicon_flags: List[LexiconFlag]
     audit_id: str
     note: Optional[str] = None
+
+
+class UserResponse(BaseModel):
+    """The signed-in user. Never carries a credential."""
+
+    id: str
+    email: str
+    email_verified: bool
+    display_name: Optional[str] = None
+    provider: str
+
+
+class TokenResponse(BaseModel):
+    """A freshly issued session pair."""
+
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    user: UserResponse
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str = Field(..., min_length=1, max_length=512)
+
+
+class LogoutRequest(BaseModel):
+    refresh_token: str = Field(..., min_length=1, max_length=512)
+
+
+class MagicLinkRequest(BaseModel):
+    email: str = Field(..., max_length=320)
+
+    @model_validator(mode="after")
+    def _reject_malformed(self) -> "MagicLinkRequest":
+        email = self.email.strip().lower()
+        if not _EMAIL_RE.match(email):
+            raise ValueError("email must be a valid address")
+        self.email = email
+        return self
+
+
+class MagicLinkAccepted(BaseModel):
+    """Always the same shape.
+
+    The response never varies with whether the address is already known, so
+    it cannot be used to enumerate accounts.
+    """
+
+    status: str = "sent"
+    expires_in: int
+    # Only populated outside production, where no mail provider is wired up.
+    debug_link: Optional[str] = None
+
+
+class MagicLinkVerifyRequest(BaseModel):
+    token: str = Field(..., min_length=1, max_length=512)
+
+
+class AuthProvidersResponse(BaseModel):
+    """Which sign-in methods this deployment actually has configured."""
+
+    magic_link: bool
+    oauth: Dict[str, bool]

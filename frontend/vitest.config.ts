@@ -5,7 +5,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
-    include: ['**/*.a11y.test.{ts,tsx}'],
+    include: ['**/*.test.{ts,tsx}'],
     globals: true,
   },
   resolve: {
