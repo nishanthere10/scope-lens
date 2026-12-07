@@ -1,6 +1,6 @@
-import Chromium from '@sparticuz/chromium';
 import puppeteer from 'puppeteer-core';
 import { NextRequest, NextResponse } from 'next/server';
+import { resolveBrowserOptions } from '@/lib/pdf-browser';
 
 interface ExportRequest {
   requestText: string;
@@ -449,39 +449,41 @@ let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
 
 async function getBrowser() {
   if (browser) return browser;
-  
-  const executablePath = await Chromium.executablePath();
-  
+
+  const options = await resolveBrowserOptions();
   browser = await puppeteer.launch({
-    args: Chromium.args,
-    defaultViewport: Chromium.defaultViewport,
-    executablePath,
-    headless: Chromium.headless === "new" ? true : Chromium.headless,
+    args: options.args,
+    defaultViewport: options.defaultViewport,
+    executablePath: options.executablePath,
+    headless: options.headless,
   });
-  
+
   return browser;
 }
 
 export async function POST(request: NextRequest) {
   try {
     const data: ExportRequest = await request.json();
-    
+
     const browser = await getBrowser();
     const page = await browser.newPage();
-    
+
     const html = generateHTML(data);
-    
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-    
+
+    // The export template uses system font stacks only, so `load` plus the
+    // font-ready signal is enough - `networkidle0` just adds a 500ms penalty.
+    await page.setContent(html, { waitUntil: 'load' });
+    await page.evaluate(() => document.fonts.ready);
+
     const pdfBuffer = await page.pdf({
       format: 'A4',
       printBackground: true,
       margin: { top: '2cm', right: '2cm', bottom: '2cm', left: '2cm' },
       preferCSSPageSize: true,
     });
-    
+
     await page.close();
-    
+
     return new NextResponse(new Uint8Array(pdfBuffer), {
       headers: {
         'Content-Type': 'application/pdf',

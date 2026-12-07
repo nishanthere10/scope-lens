@@ -2,10 +2,10 @@
 
 from fastapi.testclient import TestClient
 
+import api.agent as agent_module
 from api.agent import run_analysis
 from api.main import app
 from api.models import AnalyzeRequest, PointStatus
-import api.agent as agent_module
 
 FIRST_REQUEST = "Build a modern website quickly."
 

@@ -1,5 +1,6 @@
 /**
- * Asset URLs copied verbatim from `flowmead.html` (the Flowmead recreation).
+ * Asset URLs copied verbatim from `docs/design-reference/flowmead.html`
+ * (the Flowmead recreation).
  * 1 video, 4 images, 2 font families. No other media exists in the design;
  * logos, icons, the dashboard and card scenes are HTML/CSS/inline SVG.
  */

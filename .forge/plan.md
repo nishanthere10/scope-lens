@@ -1,7 +1,11 @@
 # Forge Plan: Phase 1 Hardening + Phase 2 Multi-Project
 
-**Task type:** Normal (2+ files, new behavior)  
+**Task type:** Risky (auth, DB schema, migrations)  
 **Flow:** plan → build → test → check → verify → polish → ship
+
+**Status:** Phase 1 + Phase 1.5 complete. Phase 2 in progress (2.4a → 2.1 → 2.2 → 2.3 → 2.4b → 2.5).
+**Detailed plan:** `C:\Users\kirti\.opencode\plan\scopelens-phase2.md`
+**Deploy (1.4) deferred by the user** on 2026-12-07.
 
 ---
 
@@ -37,7 +41,7 @@
 
 **Evidence:** `tests/test_integration.py` (19 tests), `tests/test_audit.py`, `tests/test_deterministic.py`, `tests/test_api.py` — all 63 tests pass.
 
-### 1.4 Deploy & Warm ⏳ PENDING
+### 1.4 Deploy & Warm ⏸️ DEFERRED BY USER
 - [ ] **Plan** `1.4.deploy` — Prepare Render + Vercel configs; env vars; health check
 - [ ] **Build** `1.4.deploy` — Push to GitHub; configure Render (Python, env vars) + Vercel (Next.js, build-time API URL)
 - [ ] **Test** `1.4.deploy` — Manual incognito flow: paste → analyze → highlight → edit → copy → download → follow-up → diff
@@ -45,47 +49,100 @@
 - [ ] **Verify** `1.4.deploy` — Full flow works end-to-end in incognito; evidence: recording
 - [ ] **Polish** `1.4.deploy` — README deploy section updated
 
+> **Deferred 2026-12-07:** the user asked to skip deployment and focus on the remaining
+> Phase 2 features. The Render/Vercel configs are still updated (Step 5) so the repo is
+> deploy-ready when the user returns to it.
+
+---
+
+## Phase 1.5: Baseline Repair ✅ COMPLETE
+
+Phase 1's work was **staged but never committed** (one commit existed: `d44f057`), the PDF
+export called the API origin instead of the Next route, and the documented `check` commands
+(`ruff`, `mypy`, `npm run lint`) could not run. This step made the tree trustworthy.
+
+- [x] **Plan** `1.5.baseline` — Run every gate; record what actually passes vs. what is claimed
+- [x] **Build** `1.5.baseline` — Committed the 96 staged Phase 1 files; fixed the PDF URL, the
+      no-op `requestType` ternary, the `@sparticuz/chromium` serverless-only browser resolution
+      (added a local Chrome/Edge fallback), the duplicate `#main` skip link, the `flowmead.html`
+      scratch prototype (relocated to `docs/design-reference/`), and the `*.pdf` gitignore gap
+- [x] **Test** `1.5.baseline` — `pytest -q` → 63 passed (no more `asyncio_mode` warning)
+- [x] **Check** `1.5.baseline` — `ruff check .` → 0; `mypy api` → 0; `npm run lint` → 0;
+      `npx tsc --noEmit` → 0; `npx vitest run` → 9 passed; `npm run build` → 0
+- [x] **Verify** `1.5.baseline` — `POST /api/export/pdf` → HTTP 200, `application/pdf`,
+      117 KB, `%PDF-` header + `%%EOF` trailer, 3 pages of correctly extracted text
+- [x] **Polish** `1.5.baseline` — Added `pyproject.toml` (ruff/mypy config), `requirements-dev.txt`,
+      `frontend/.eslintrc.json`; dropped the pytest-9-incompatible `pytest-asyncio` pin
+
+**Evidence:** `frontend/src/lib/pdf-browser.ts`, `frontend/src/app/api/export/pdf/route.ts`,
+`frontend/src/components/ExportBar.tsx`, `pyproject.toml`, `requirements-dev.txt`,
+`frontend/.eslintrc.json`, `api/extract.py` + `api/lexicon.py` (enum-typed `PointSource`).
+
 ---
 
 ## Phase 2: Persistent Multi-Project Product (Week 2–6)
 
+**Build order note:** the Postgres/DDL work (2.4) runs **first** as the foundation for auth
+(2.1) and projects (2.2). Building auth on raw `sqlite3` and migrating afterwards would mean
+writing every query twice. `audit_log`'s HMAC chain bytes stay identical so the existing
+tamper/reorder tests keep guarding it.
+
+### 2.4a DB Foundation: SQLAlchemy 2.0 + Alembic + `DATABASE_URL`
+- [ ] **Plan** `2.4a.db` — Engine/session layout; `DATABASE_URL`; Alembic as the only schema authority
+- [ ] **Build** `2.4a.db` — `api/db.py`, `api/db_models.py`, `alembic.ini`, `alembic/env.py`,
+      `alembic/versions/0001_initial.py`; unify `audit_log` into the same database
+- [ ] **Test** `2.4a.db` — `tests/test_db.py`: migrations apply, chain still verifies, no data loss
+- [ ] **Check** `2.4a.db` — `ruff`/`mypy`/`pytest -q` green on SQLite
+- [ ] **Verify** `2.4a.db` — `alembic upgrade head` + full suite against a live Docker Postgres 16
+- [ ] **Polish** `2.4a.db` — `alembic downgrade base` round-trip; pooling config
+
 ### 2.1 Auth: OAuth + Magic Links
-- [ ] **Plan** `2.1.auth` — Choose auth lib (`fastapi-users` + `authlib`); design user/session tables; magic link flow (Resend/SendGrid)
-- [ ] **Build** `2.1.auth` — `users`/`sessions` tables (SQLAlchemy); `/auth/*` routes; JWT + refresh tokens; middleware; frontend `/login`, `/auth/callback`, magic link page
-- [ ] **Test** `2.1.auth` — Unit tests for token creation/validation; integration tests for OAuth + magic link flows
-- [ ] **Check** `2.1.auth` — `pytest -q` passes; `npm run build` passes
-- [ ] **Verify** `2.1.auth` — Sign up via magic link; OAuth with Google/GitHub; token refresh; logout revokes
-- [ ] **Polish** `2.1.auth` — Error handling; rate limiting on auth endpoints
+- [ ] **Plan** `2.1.auth` — Custom sync SQLAlchemy auth (not `fastapi-users`: its SQLAlchemy adapter
+      is async-only, which conflicts with the sync `TestClient` suite). Tables: `users`,
+      `refresh_tokens`, `magic_links`, `oauth_states`
+- [ ] **Build** `2.1.auth` — `api/auth.py`; `/auth/*` routes; JWT access (15 min) + rotating refresh;
+      magic link (15 min, single-use, hashed); Google/GitHub OAuth with server-side `state`;
+      `require_user` dependency; `frontend/src/lib/auth.ts`, `/login`, `/auth/callback`
+- [ ] **Test** `2.1.auth` — `tests/test_auth.py`: token issue/validate/expiry, magic-link single-use,
+      refresh rotation, logout revocation, OAuth state, user enumeration
+- [ ] **Check** `2.1.auth` — `pytest -q` + `npm run build` green
+- [ ] **Verify** `2.1.auth` — Live sign-in → `/auth/me` → refresh → logout → revoked token rejected
+- [ ] **Polish** `2.1.auth` — Rate limiting on auth endpoints; unconfigured providers return 503, never crash
 
 ### 2.2 Project CRUD
-- [ ] **Plan** `2.2.projects` — `Project` + `Analysis` models; API routes `POST/GET/PATCH/DELETE /projects`, `POST /projects/{id}/analyses`; RLS
-- [ ] **Build** `2.2.projects` — Backend CRUD; frontend dashboard at `/app` (project grid, create modal, search, duplicate, delete)
-- [ ] **Test** `2.2.projects` — CRUD tests; RLS tests (user sees only own); duplicate copies request + response
-- [ ] **Check** `2.2.projects` — `pytest -q` passes; `npm run build` passes
-- [ ] **Verify** `2.2.projects` — Authenticated user creates project → analyzes → saves → revisits → duplicates → deletes
-- [ ] **Polish** `2.2.projects` — Empty states; loading skeletons; optimistic UI
+- [ ] **Plan** `2.2.projects` — `projects` + `analyses` models; every query scoped by `user_id`
+- [ ] **Build** `2.2.projects` — `api/projects.py`; `POST/GET/PATCH/DELETE /projects`,
+      `POST/GET /projects/{id}/analyses`, `POST /projects/{id}/duplicate`;
+      dashboard at `/app/dashboard`
+- [ ] **Test** `2.2.projects` — `tests/test_projects.py`: CRUD, ownership isolation, duplicate, search
+- [ ] **Check** `2.2.projects` — `pytest -q` + `npm run build` green
+- [ ] **Verify** `2.2.projects` — Authenticated user creates → analyses → saves → revisits → duplicates → deletes
+- [ ] **Polish** `2.2.projects` — Empty/loading/error states
 
 ### 2.3 Version History
-- [ ] **Plan** `2.3.versions` — `Analysis.version` auto-increment; `GET /projects/{id}/analyses/{version}`; diff reuse `FollowupDiffPanel`
-- [ ] **Build** `2.3.versions` — Backend version endpoint; frontend version dropdown + "Restore" action
-- [ ] **Test** `2.3.versions` — Diff between versions; restore creates new head
-- [ ] **Check** `2.3.versions` — Tests pass
-- [ ] **Verify** `2.3.versions` — Version history UI works; diff accurate
-- [ ] **Polish** `2.3.versions` — UX polish
+- [ ] **Plan** `2.3.versions` — `analyses.version` auto-increment; restore creates a new head
+- [ ] **Build** `2.3.versions` — `api/versions.py`; `GET /projects/{id}/analyses/{version}`;
+      `POST /projects/{id}/analyses/{version}/restore`; extract `buildDiff` into `frontend/src/lib/diff.ts`
+      so the version diff and the follow-up diff share one implementation
+- [ ] **Test** `2.3.versions` — Version list, diff accuracy, restore semantics
+- [ ] **Check** `2.3.versions` — Tests green
+- [ ] **Verify** `2.3.versions` — Version dropdown + diff panel + restore work in the dashboard
+- [ ] **Polish** `2.3.versions` — Reuse `FollowupDiffPanel`
 
-### 2.4 Migrate SQLite → Postgres (Render)
-- [ ] **Plan** `2.4.postgres` — SQLAlchemy + Alembic; `DATABASE_URL` env; connection pooling; migration scripts for all tables
-- [ ] **Build** `2.4.postgres` — Render managed Postgres; Alembic migrations; audit log stays SQLite (or moves)
-- [ ] **Test** `2.4.postgres` — All tests pass on PG; audit chain verifies; zero data loss
-- [ ] **Check** `2.4.postgres` — `pytest -q` passes on PG
-- [ ] **Verify** `2.4.postgres` — Deploy to staging with PG; full flow works
-- [ ] **Polish** `2.4.postgres` — Migration rollback tested
+### 2.4b Postgres Deployment Config
+- [ ] **Plan** `2.4b.pg` — `render.yaml` Postgres service + `DATABASE_URL`; migration step on deploy
+- [ ] **Build** `2.4b.pg` — `render.yaml` service + env vars; `DATABASE_URL` wiring
+- [ ] **Test** `2.4b.pg` — Suite green against Postgres (same Docker instance as 2.4a)
+- [ ] **Check** `2.4b.pg` — `pytest -q` green on PG
+- [ ] **Verify** `2.4b.pg` — Deferred with 1.4 (no live deploy this session)
+- [ ] **Polish** `2.4b.pg` — Rollback path documented
 
 ### 2.5 Landing Page Refresh
-- [ ] **Plan** `2.5.landing` — Hero, demo GIF, "Try free" → OAuth, social proof, pricing hint
-- [ ] **Build** `2.5.landing` — Update `frontend/src/app/page.tsx`; add agency logos; pricing section
-- [ ] **Test** `2.5.landing` — Lighthouse >90; no layout shift
-- [ ] **Check** `2.5.landing` — `npm run build` passes
+- [ ] **Plan** `2.5.landing` — Agency-focused hero, "Save & revisit projects" value prop,
+      CTA → `/login`, social proof, pricing hint
+- [ ] **Build** `2.5.landing` — `frontend/src/app/page.tsx`
+- [ ] **Test** `2.5.landing` — a11y suite still green; build passes
+- [ ] **Check** `2.5.landing` — `npm run build` green
 - [ ] **Verify** `2.5.landing` — Visual review; mobile responsive
 - [ ] **Polish** `2.5.landing` — Copy edits; analytics placeholder
 

@@ -4,8 +4,9 @@
 
 /* ============================================================
    ScopeLens × Flowmead skin.
-   Ported from flowmead.html (exact CSS values) + ScopeLens
-   results styles in the same rem system (1rem = 10px at 1440).
+   Ported from docs/design-reference/flowmead.html (exact CSS
+   values) + ScopeLens results styles in the same rem system
+   (1rem = 10px at 1440).
    ============================================================ */
 
 :root {

@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["api"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+exclude = [".venv", ".forge", "alembic/versions", "frontend"]
+
+[tool.ruff.lint]
+# Defect-detection rules only. `UP` (pyupgrade) is deliberately excluded: it
+# drives a ~130-site cosmetic migration (typing.List -> list, Optional[X] ->
+# X | None, str+Enum -> StrEnum) that changes runtime semantics in places and
+# would drown the real fixes. Re-enable it as its own mechanical commit later.
+select = ["E", "F", "I", "B", "W"]
+ignore = [
+  "E501",   # line length is enforced by the formatter, not the linter
+  "B008",   # FastAPI's Depends()/Query() defaults are the documented idiom
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+check_untyped_defs = true
+disallow_untyped_defs = false
+ignore_missing_imports = true
+show_error_codes = true
+exclude = ["^\\.venv/", "^\\.forge/", "^frontend/"]
+
+[[tool.mypy.overrides]]
+module = ["langgraph.*", "langchain_core.*", "groq.*"]
+ignore_missing_imports = true

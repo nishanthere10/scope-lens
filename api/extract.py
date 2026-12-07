@@ -16,7 +16,7 @@ from pydantic import ValidationError
 
 from api import config  # noqa: F401  (loads .env before any os.getenv call)
 from api.lexicon import word_pattern
-from api.models import ExtractedPoint, PointStatus, RequestType
+from api.models import ExtractedPoint, PointSource, PointStatus, RequestType
 from api.slots import LEXICON, SLOTS
 
 logger = logging.getLogger(__name__)
@@ -74,7 +74,7 @@ def _deadline_point(request_text: str) -> Optional[ExtractedPoint]:
                 status=PointStatus.CONFIRMED,
                 quote=match.group(),
                 explanation="Deadline stated in the request",
-                source="rule",
+                source=PointSource.RULE,
             )
     for pattern in RELATIVE_DEADLINE_PATTERNS:
         match = re.search(pattern, request_text, re.IGNORECASE)
@@ -84,7 +84,7 @@ def _deadline_point(request_text: str) -> Optional[ExtractedPoint]:
                 status=PointStatus.UNCLEAR,
                 quote=match.group(),
                 explanation=f"\"{match.group()}\" is a relative deadline - confirm the exact date",
-                source="rule",
+                source=PointSource.RULE,
             )
     for term in VAGUE_TIME:
         match = re.search(word_pattern(term), request_text, re.IGNORECASE)
@@ -94,7 +94,7 @@ def _deadline_point(request_text: str) -> Optional[ExtractedPoint]:
                 status=PointStatus.UNCLEAR,
                 quote=match.group(),
                 explanation=f"\"{match.group()}\" is a vague timeline - the exact date is open",
-                source="rule",
+                source=PointSource.RULE,
             )
     return None
 
@@ -108,12 +108,12 @@ def _budget_point(request_text: str) -> Optional[ExtractedPoint]:
         status=PointStatus.CONFIRMED,
         quote=match.group(),
         explanation="Budget amount stated in the request",
-        source="rule",
+        source=PointSource.RULE,
     )
 
 
 def _pages_point(request_text: str) -> Optional[ExtractedPoint]:
-    spans = []
+    spans: list[tuple[int, int]] = []
     for name in PAGE_NAMES:
         spans.extend(match.span() for match in re.finditer(
             word_pattern(name), request_text, re.IGNORECASE))
@@ -128,7 +128,7 @@ def _pages_point(request_text: str) -> Optional[ExtractedPoint]:
         status=PointStatus.CONFIRMED,
         quote=request_text[start:end],
         explanation="Page or screen names listed in the request",
-        source="rule",
+        source=PointSource.RULE,
     )
 
 
@@ -251,7 +251,7 @@ def deterministic_extract(request_text: str) -> List[ExtractedPoint]:
             status=PointStatus.CONFIRMED,
             quote=first.group(),
             explanation="Deliverable type stated in the request",
-            source="rule",
+            source=PointSource.RULE,
         ))
     for rule in (_pages_point, _deadline_point, _budget_point):
         point = rule(request_text)

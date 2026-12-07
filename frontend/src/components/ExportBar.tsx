@@ -14,6 +14,7 @@ import {
   BriefSection,
   ChecklistItem,
   Question,
+  RequestType,
 } from "@/lib/types";
 import { FollowupDiff } from "@/lib/useAnalyzer";
 
@@ -23,10 +24,16 @@ interface ExportBarProps {
   checklist: ChecklistItem[];
   questions: Question[];
   requestText: string;
+  requestType: RequestType;
   followupDiff?: FollowupDiff | null;
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+/**
+ * The PDF renderer is a Next.js route handler on this app's own origin
+ * (`/api/export/pdf`), not a FastAPI endpoint — calling the API origin here
+ * 404s and silently downgrades every download to Markdown.
+ */
+const PDF_ENDPOINT = "/api/export/pdf";
 
 function buildMarkdown(
   response: AnalyzeResponse,
@@ -97,6 +104,7 @@ export function ExportBar({
   checklist,
   questions,
   requestText,
+  requestType,
   followupDiff = null,
 }: ExportBarProps) {
   const [copied, setCopied] = useState<string | null>(null);
@@ -136,12 +144,12 @@ export function ExportBar({
 
   const downloadPDF = async () => {
     try {
-      const res = await fetch(`${API_BASE}/export/pdf`, {
+      const res = await fetch(PDF_ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           requestText,
-          requestType: response.points.length > 0 ? "website" : "website", // fallback
+          requestType,
           completeness: response.completeness,
           brief,
           checklist,

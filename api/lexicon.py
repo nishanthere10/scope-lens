@@ -9,7 +9,7 @@ Unclear point on that slot; the rest stay visible as unslotted points.
 import re
 from typing import Dict, List, Optional
 
-from api.models import ExtractedPoint, LexiconFlag, PointStatus
+from api.models import ExtractedPoint, LexiconFlag, PointSource, PointStatus
 from api.slots import LEXICON, SLOT_BY_ID
 
 # Which slot can close a vague term of each lexicon category.
@@ -77,6 +77,6 @@ def lexicon_points(flags: List[LexiconFlag]) -> List[ExtractedPoint]:
             explanation=f"\"{flag.term}\" is vague - {flag.decision}",
             quote_start=flag.start,
             quote_end=flag.end,
-            source="lexicon",
+            source=PointSource.LEXICON,
         ))
     return points

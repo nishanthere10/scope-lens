@@ -128,9 +128,11 @@ export function DemoDashboard() {
                 <div className="request-pane">
                   <div className="request-pane-head">
                     <span className="rp-title">Original request</span>
-                    <div className="rp-tabs">
-                      <button type="button" disabled>Edit</button>
-                      <button type="button" disabled aria-selected="true" style={{ background: "#0B0B0F", color: "#fff" }}>
+                    <div className="rp-tabs" role="tablist" aria-label="Request view">
+                      <button type="button" role="tab" disabled aria-selected="false">
+                        Edit
+                      </button>
+                      <button type="button" role="tab" disabled aria-selected="true" style={{ background: "#0B0B0F", color: "#fff" }}>
                         Evidence
                       </button>
                     </div>

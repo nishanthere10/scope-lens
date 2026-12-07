@@ -46,9 +46,6 @@ export default function Home() {
   }, []);
   return (
     <>
-      <a className="skip-link" href="#main">
-        Skip to content
-      </a>
       <header className="hero" id="top">
         <nav className="nav" aria-label="Main">
           <a className="brand" href="#top" aria-label="ScopeLens home">

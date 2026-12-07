@@ -62,7 +62,6 @@ def test_reordering_breaks_the_chain(tmp_path, monkeypatch):
     _analyse_twice()
     db = str(tmp_path / "audit.db")
     conn = sqlite3.connect(db)
-    first = conn.execute("SELECT prev_hash, chain_hash FROM audit_log WHERE seq = 1").fetchone()
     conn.execute("UPDATE audit_log SET prev_hash = ? WHERE seq = 2", ("f" * 64,))
     conn.commit()
     conn.close()

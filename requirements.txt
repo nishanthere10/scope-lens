@@ -6,6 +6,5 @@ langgraph-checkpoint==4.3.2
 langchain-core==1.9.1
 groq==1.7.0
 pytest==9.2.0
-pytest-asyncio==0.23.0
 httpx==0.29.0
 python-dotenv==1.2.4

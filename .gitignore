@@ -10,6 +10,8 @@ venv/
 *.db-wal
 *.db-shm
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 *.egg-info/
@@ -67,3 +69,7 @@ test-results/
 *.bak
 *.tmp
 *.temp
+
+# Stray documents dropped into the repo (personal PDFs, exports, etc.)
+*.pdf
+!docs/**/*.pdf

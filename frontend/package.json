@@ -27,6 +27,8 @@
     "agentation": "^3.1.2",
     "autoprefixer": "^10.4.19",
     "axe-core": "^4.9.1",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "14.2.35",
     "jest-axe": "^9.0.0",
     "jsdom": "^25.0.0",
     "postcss": "^8.4.38",

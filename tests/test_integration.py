@@ -3,10 +3,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from api.main import app
 from api.audit import init_db
-from api.models import PointStatus
-
+from api.main import app
 
 FIRST_REQUEST = "Build a modern website quickly."
 DETAILED_REQUEST = (
@@ -268,8 +266,8 @@ class TestConcurrentRequests:
     """Test concurrent request handling."""
 
     def test_concurrent_analyses(self, client):
-        import threading
         import queue
+        import threading
 
         results = queue.Queue()
         errors = queue.Queue()

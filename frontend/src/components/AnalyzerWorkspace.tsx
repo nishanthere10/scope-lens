@@ -521,6 +521,7 @@ export function AnalyzerWorkspace() {
                           checklist={analyzer.checklist}
                           questions={analyzer.questions}
                           requestText={analyzer.requestText}
+                          requestType={analyzer.requestType}
                           followupDiff={analyzer.followupDiff}
                         />
                         </motion.div>

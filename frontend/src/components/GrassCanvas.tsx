@@ -28,7 +28,7 @@ const FRAG_SRC =
   "}";
 
 /**
- * Cursor-driven grass hills (ported from flowmead.html).
+ * Cursor-driven grass hills (ported from docs/design-reference/flowmead.html).
  * The wind clip plays once, hidden; frames are sampled ~every 0.12s into
  * 1440×617 textures. The shown frame follows the cursor's horizontal
  * position (blended between neighbours) plus a slow two-sine idle sway.
