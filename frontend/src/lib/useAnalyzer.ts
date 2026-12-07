@@ -2,15 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { analyzeRequest, checkHealth } from "@/lib/api";
+import { buildDiff, FollowupDiff } from "@/lib/diff";
 import {
   AnalyzeResponse,
   BriefSection,
   ChecklistItem,
   Highlight,
-  PointStatus,
   Question,
   RequestType,
-  SlotResult,
 } from "@/lib/types";
 
 /** Minimum time the analyzing state stays visible, so the pipeline reads as work. */
@@ -21,41 +20,6 @@ export type Triple = {
   checklist: ChecklistItem[];
   questions: Question[];
 };
-
-export type SlotChange = {
-  id: string;
-  name: string;
-  before: PointStatus;
-  after: PointStatus;
-};
-
-export type FollowupDiff = {
-  answers: string;
-  changes: SlotChange[];
-  stillOpen: { id: string; name: string; blocker: boolean }[];
-  confirmedDelta: number;
-};
-
-function buildDiff(before: SlotResult[], after: SlotResult[], answers: string): FollowupDiff {
-  const previous = new Map(before.map((slot) => [slot.id, slot]));
-  const changes: SlotChange[] = [];
-  after.forEach((slot) => {
-    const prev = previous.get(slot.id);
-    if (prev && prev.status !== slot.status) {
-      changes.push({ id: slot.id, name: slot.name, before: prev.status, after: slot.status });
-    }
-  });
-  const confirmed = (slots: SlotResult[]) => slots.filter((s) => s.status === "Confirmed").length;
-  return {
-    answers,
-    changes,
-    stillOpen: after
-      .filter((slot) => slot.status !== "Confirmed")
-      .sort((a, b) => Number(b.blocker) - Number(a.blocker) || a.rank - b.rank)
-      .map((slot) => ({ id: slot.id, name: slot.name, blocker: slot.blocker })),
-    confirmedDelta: confirmed(after) - confirmed(before),
-  };
-}
 
 /**
  * Container hook for the ScopeLens analyzer (used by the /app workspace).

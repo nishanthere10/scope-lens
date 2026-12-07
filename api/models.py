@@ -2,7 +2,7 @@
 
 import re
 from enum import Enum
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -207,3 +207,70 @@ class AuthProvidersResponse(BaseModel):
 
     magic_link: bool
     oauth: Dict[str, bool]
+
+
+# ---------------------------------------------------------------------------
+# Projects and saved analyses
+# ---------------------------------------------------------------------------
+
+
+class ProjectSummary(BaseModel):
+    id: str
+    name: str
+    created_at: str
+    updated_at: str
+    analysis_count: int = 0
+    latest_version: Optional[int] = None
+
+
+class AnalysisRecord(BaseModel):
+    """One saved run of the analyzer.
+
+    ``response_json`` is returned as a plain object rather than a typed
+    model: a brief saved months ago must still open after the response
+    shape has moved on.
+    """
+
+    id: str
+    project_id: str
+    version: int
+    request_text: str
+    request_type: str
+    response_json: Dict[str, Any]
+    created_at: str
+
+
+class ProjectDetail(ProjectSummary):
+    analyses: List[AnalysisRecord] = []
+
+
+class CreateProjectRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+
+    @model_validator(mode="after")
+    def _reject_blank(self) -> "CreateProjectRequest":
+        if not self.name.strip():
+            raise ValueError("name must not be blank")
+        return self
+
+
+class UpdateProjectRequest(CreateProjectRequest):
+    pass
+
+
+class CreateAnalysisRequest(BaseModel):
+    """Save one analysis into a project.
+
+    The response is validated on the way in, so a project can never hold a
+    half-formed brief.
+    """
+
+    request_text: str = Field(..., min_length=1, max_length=10000)
+    request_type: RequestType = RequestType.WEBSITE
+    response_json: AnalyzeResponse
+
+    @model_validator(mode="after")
+    def _reject_blank(self) -> "CreateAnalysisRequest":
+        if not self.request_text.strip():
+            raise ValueError("request_text must not be blank")
+        return self

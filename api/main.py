@@ -12,7 +12,9 @@ from api.agent import default_slot_results, run_analysis
 from api.audit import create_audit_entry, init_db
 from api.auth import router as auth_router
 from api.models import AnalyzeRequest, AnalyzeResponse, RequestType
+from api.projects import router as projects_router
 from api.score import calculate_completeness
+from api.versions import router as versions_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -46,6 +48,8 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(projects_router)
+app.include_router(versions_router)
 
 
 def _note_for(request: AnalyzeRequest) -> str | None:

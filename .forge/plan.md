@@ -127,24 +127,35 @@ tamper/reorder tests keep guarding it.
 
 
 ### 2.2 Project CRUD
-- [ ] **Plan** `2.2.projects` — `projects` + `analyses` models; every query scoped by `user_id`
-- [ ] **Build** `2.2.projects` — `api/projects.py`; `POST/GET/PATCH/DELETE /projects`,
+- [x] **Plan** `2.2.projects` — `projects` + `analyses` models; every query scoped by `user_id`
+- [x] **Build** `2.2.projects` — `api/projects.py`; `POST/GET/PATCH/DELETE /projects`,
       `POST/GET /projects/{id}/analyses`, `POST /projects/{id}/duplicate`;
       dashboard at `/app/dashboard`
-- [ ] **Test** `2.2.projects` — `tests/test_projects.py`: CRUD, ownership isolation, duplicate, search
-- [ ] **Check** `2.2.projects` — `pytest -q` + `npm run build` green
-- [ ] **Verify** `2.2.projects` — Authenticated user creates → analyses → saves → revisits → duplicates → deletes
-- [ ] **Polish** `2.2.projects` — Empty/loading/error states
+- [x] **Test** `2.2.projects` — `tests/test_projects.py`: 33 tests — CRUD, search, ownership
+      isolation (8 cases), duplicate, version numbering; `frontend/src/lib/diff.test.ts` (6),
+      `frontend/src/components/projects.a11y.test.tsx` (4)
+- [x] **Check** `2.2.projects` — `ruff check .` → 0; `mypy api` → 0; `pytest -q` → **143 passed**;
+      `npm run lint` → 0; `npx tsc --noEmit` → 0; `npx vitest run` → **32 passed**; `npm run build` → 0
+- [x] **Verify** `2.2.projects` — Live against uvicorn: create → 201; save analysis → v1, v2;
+      read → 2 versions, latest v2; search → hit; rename → 200; duplicate → "(copy)" with all
+      versions; delete → 204 then 404. A second user's read/save of the project → 404, and their
+      project list is empty. `/app/dashboard` → 200 with the grid shell rendered
+- [x] **Polish** `2.2.projects` — Empty/loading/error states; debounced search; `Save to project`
+      in the analyzer keeps the *edited* brief, not the raw response
 
 ### 2.3 Version History
-- [ ] **Plan** `2.3.versions` — `analyses.version` auto-increment; restore creates a new head
-- [ ] **Build** `2.3.versions` — `api/versions.py`; `GET /projects/{id}/analyses/{version}`;
-      `POST /projects/{id}/analyses/{version}/restore`; extract `buildDiff` into `frontend/src/lib/diff.ts`
-      so the version diff and the follow-up diff share one implementation
-- [ ] **Test** `2.3.versions` — Version list, diff accuracy, restore semantics
-- [ ] **Check** `2.3.versions` — Tests green
-- [ ] **Verify** `2.3.versions` — Version dropdown + diff panel + restore work in the dashboard
-- [ ] **Polish** `2.3.versions` — Reuse `FollowupDiffPanel`
+- [x] **Plan** `2.3.versions` — `analyses.version` auto-increment; restore creates a new head
+- [x] **Build** `2.3.versions` — `api/versions.py`; `GET /projects/{id}/analyses/{version}`;
+      `POST /projects/{id}/analyses/{version}/restore`; extracted `buildDiff` into
+      `frontend/src/lib/diff.ts` so the version diff and the follow-up diff share one implementation
+- [x] **Test** `2.3.versions` — Version list, diff accuracy, restore semantics (6 backend cases +
+      6 diff unit tests)
+- [x] **Check** `2.3.versions` — Tests green (same gate as 2.2)
+- [x] **Verify** `2.3.versions` — Live: read v1 → 200; restore v1 → 201 as **v3** with v1's content
+      and v2 untouched; the version list reads [(1, first), (2, second), (3, first)]
+- [x] **Polish** `2.3.versions` — `FollowupDiffPanel` reused for the version comparison (its
+      heading and labels are now overridable); the restore button is disabled on the latest version
+
 
 ### 2.4b Postgres Deployment Config
 - [ ] **Plan** `2.4b.pg` — `render.yaml` Postgres service + `DATABASE_URL`; migration step on deploy

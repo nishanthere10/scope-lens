@@ -161,8 +161,9 @@ class _RateLimiter:
 
 
 _LIMITERS = {
-    # Per caller address: a broad brake on abuse.
-    "magic_link_request": _RateLimiter(limit=10, window_seconds=60),
+    # Per caller address: a broad brake on abuse. Generous, because a whole
+    # office can share one address.
+    "magic_link_request": _RateLimiter(limit=20, window_seconds=60),
     # Per mailbox: stops one address being flooded with sign-in links.
     "magic_link_address": _RateLimiter(limit=5, window_seconds=60),
     "magic_link_verify": _RateLimiter(limit=20, window_seconds=60),

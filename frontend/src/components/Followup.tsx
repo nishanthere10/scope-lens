@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FollowupDiff } from "@/lib/useAnalyzer";
+import { FollowupDiff } from "@/lib/diff";
 import { ArrowRightIcon, MessageQuestionIcon, PlusIcon } from "@/components/icons";
 
 const MAX_REQUEST = 10_000;
@@ -103,23 +103,35 @@ export function FollowupComposer({ requestText, disabled = false, diff, onMerge 
 interface FollowupDiffPanelProps {
   diff: FollowupDiff;
   onDismiss: () => void;
+  /** Overridden when the diff is a version comparison rather than a merge. */
+  title?: string;
+  ariaLabel?: string;
+  emptyMessage?: string;
+  dismissLabel?: string;
 }
 
 /** Change log for the merge: slot verdicts that flipped, plus what is still open. */
-export function FollowupDiffPanel({ diff, onDismiss }: FollowupDiffPanelProps) {
+export function FollowupDiffPanel({
+  diff,
+  onDismiss,
+  title = "Follow-up merged",
+  ariaLabel = "Follow-up changes",
+  emptyMessage = "No slot verdict changed — the answers were already covered.",
+  dismissLabel = "Dismiss follow-up changes",
+}: FollowupDiffPanelProps) {
   const openBlockers = diff.stillOpen.filter((slot) => slot.blocker);
   return (
-    <section className="panel diff-panel" aria-label="Follow-up changes" aria-live="polite">
+    <section className="panel diff-panel" aria-label={ariaLabel} aria-live="polite">
       <div className="panel-head">
         <div>
-          <h3>Follow-up merged</h3>
+          <h3>{title}</h3>
           <p className="panel-sub">
             {diff.changes.length === 0
-              ? "No slot verdict changed — the answers were already covered."
+              ? emptyMessage
               : `${diff.changes.length} slot${diff.changes.length === 1 ? "" : "s"} changed · ${diff.confirmedDelta >= 0 ? "+" : ""}${diff.confirmedDelta} confirmed · ${openBlockers.length} blocker${openBlockers.length === 1 ? "" : "s"} still open`}
           </p>
         </div>
-        <button type="button" className="diff-dismiss pressable" onClick={onDismiss} aria-label="Dismiss follow-up changes">
+        <button type="button" className="diff-dismiss pressable" onClick={onDismiss} aria-label={dismissLabel}>
           ✕
         </button>
       </div>

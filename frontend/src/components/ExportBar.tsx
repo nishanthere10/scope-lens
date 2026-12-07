@@ -9,6 +9,7 @@ import {
   ListChecksIcon,
   MessageQuestionIcon,
 } from "@/components/icons";
+import { SaveToProject } from "@/components/SaveToProject";
 import {
   AnalyzeResponse,
   BriefSection,
@@ -16,7 +17,7 @@ import {
   Question,
   RequestType,
 } from "@/lib/types";
-import { FollowupDiff } from "@/lib/useAnalyzer";
+import { FollowupDiff } from "@/lib/diff";
 
 interface ExportBarProps {
   response: AnalyzeResponse;
@@ -219,6 +220,14 @@ export function ExportBar({
           <DownloadIcon size={15} /> Download PDF
         </button>
       </div>
+      <SaveToProject
+        requestText={requestText}
+        requestType={requestType}
+        response={response}
+        brief={brief}
+        checklist={checklist}
+        questions={questions}
+      />
     </section>
   );
 }

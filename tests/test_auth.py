@@ -7,19 +7,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from api.auth import reset_rate_limits
 from api.db import session_scope
 from api.db_models import MagicLink, OAuthState, RefreshToken, User
 from api.main import app
 
 EMAIL = "owner@example.com"
-
-
-@pytest.fixture(autouse=True)
-def clear_rate_limits():
-    reset_rate_limits()
-    yield
-    reset_rate_limits()
 
 
 @pytest.fixture

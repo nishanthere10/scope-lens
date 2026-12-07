@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DashboardPanel } from "@/components/DashboardPanel";
+import { ProjectList } from "@/components/ProjectList";
 
 export const metadata: Metadata = {
   title: "Your workspace — ScopeLens",
@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function DashboardPage() {
-  return <DashboardPanel />;
+  return <ProjectList />;
 }
