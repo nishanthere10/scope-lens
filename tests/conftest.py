@@ -3,7 +3,10 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def isolated_environment(tmp_path, monkeypatch):
-    """Every test gets a throwaway audit DB and no real model key."""
+    """Every test gets a throwaway database and no real model key."""
     monkeypatch.setenv("SCOPELENS_AUDIT_DB", str(tmp_path / "audit.db"))
     monkeypatch.setenv("SCOPELENS_HMAC_SECRET", "test-secret")
+    monkeypatch.setenv("SCOPELENS_JWT_SECRET", "test-jwt-secret")
+    monkeypatch.setenv("SCOPELENS_ENV", "development")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'scopelens.db'}")
     monkeypatch.delenv("GROQ_API_KEY", raising=False)

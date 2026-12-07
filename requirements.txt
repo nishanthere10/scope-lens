@@ -8,3 +8,6 @@ groq==1.7.0
 pytest==9.2.0
 httpx==0.29.0
 python-dotenv==1.2.4
+sqlalchemy==2.0.44
+alembic==1.16.5
+psycopg[binary]==3.2.12

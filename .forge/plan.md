@@ -88,13 +88,16 @@ writing every query twice. `audit_log`'s HMAC chain bytes stay identical so the 
 tamper/reorder tests keep guarding it.
 
 ### 2.4a DB Foundation: SQLAlchemy 2.0 + Alembic + `DATABASE_URL`
-- [ ] **Plan** `2.4a.db` — Engine/session layout; `DATABASE_URL`; Alembic as the only schema authority
-- [ ] **Build** `2.4a.db` — `api/db.py`, `api/db_models.py`, `alembic.ini`, `alembic/env.py`,
-      `alembic/versions/0001_initial.py`; unify `audit_log` into the same database
-- [ ] **Test** `2.4a.db` — `tests/test_db.py`: migrations apply, chain still verifies, no data loss
-- [ ] **Check** `2.4a.db` — `ruff`/`mypy`/`pytest -q` green on SQLite
+- [x] **Plan** `2.4a.db` — Engine/session layout; `DATABASE_URL`; Alembic as the only schema authority
+- [x] **Build** `2.4a.db` — `api/db.py`, `api/db_models.py`, `alembic.ini`, `alembic/env.py`,
+      `alembic/versions/0001_initial_schema.py`; unified `audit_log` into the same database
+- [x] **Test** `2.4a.db` — `tests/test_db.py`: 11 tests — migrations apply/idempotent,
+      downgrade+re-upgrade round trip, models-vs-migrations drift check, legacy chain carry-over
+- [x] **Check** `2.4a.db` — `ruff check .` → 0; `mypy api` → 0; `pytest -q` → **74 passed**
 - [ ] **Verify** `2.4a.db` — `alembic upgrade head` + full suite against a live Docker Postgres 16
-- [ ] **Polish** `2.4a.db` — `alembic downgrade base` round-trip; pooling config
+      (deferred by the user: "don't run docker now, we will run it later")
+- [x] **Polish** `2.4a.db` — `alembic downgrade base` round-trip; pooling config; advisory lock so
+      concurrent analyses cannot fork the audit chain
 
 ### 2.1 Auth: OAuth + Magic Links
 - [ ] **Plan** `2.1.auth` — Custom sync SQLAlchemy auth (not `fastapi-users`: its SQLAlchemy adapter
