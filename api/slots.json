@@ -38,7 +38,7 @@
       "confirmed_when": "A person or role is named (e.g., \"Client provides all copy\", \"We write copy, client approves\")",
       "blocker": false,
       "question": "Who writes/provides the text, images, and media for each page?",
-      "rank": 4,
+      "rank": 5,
       "category": "content"
     },
     {
@@ -48,7 +48,7 @@
       "confirmed_when": "At least one asset type and source identified (e.g., \"Client provides logo SVG\", \"We source stock photos\")",
       "blocker": false,
       "question": "What brand assets, images, or media are needed and who provides them?",
-      "rank": 5,
+      "rank": 6,
       "category": "content"
     },
     {
@@ -58,7 +58,7 @@
       "confirmed_when": "A specific date, event, or relative timeline given (e.g., \"Launch by March 15\", \"Before Diwali\", \"6 weeks from kickoff\")",
       "blocker": true,
       "question": "What is the hard deadline or target launch date?",
-      "rank": 6,
+      "rank": 4,
       "category": "deadline"
     },
     {

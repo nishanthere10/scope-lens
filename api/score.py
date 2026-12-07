@@ -1,66 +1,52 @@
-from typing import List
-from api.models import SlotResult, SlotCategory, CompletenessScore, PointStatus
+"""Blocker-weighted completeness (spec §6).
 
+Weights, documented so the number is explainable:
+  * a blocker slot weighs 3 (deliverables, pages, features, deadline),
+  * any other scope or deadline slot weighs 2,
+  * content, style and budget slots weigh 1.
+
+For the first spec case ("Build a modern website quickly.") only deliverables
+is Confirmed: 3 / 23 * 100 = 13.04 -> 13.0.
+"""
+
+from typing import Dict, List
+
+from api.models import CompletenessScore, PointStatus, SlotCategory, SlotResult
 
 BLOCKER_WEIGHT = 3.0
-SCOPE_WEIGHT = 2.0
-DEADLINE_WEIGHT = 2.0
-CONTENT_WEIGHT = 1.0
-STYLE_WEIGHT = 1.0
-BUDGET_WEIGHT = 1.0
+CATEGORY_WEIGHT: Dict[SlotCategory, float] = {
+    SlotCategory.SCOPE: 2.0,
+    SlotCategory.DEADLINE: 2.0,
+    SlotCategory.CONTENT: 1.0,
+    SlotCategory.STYLE: 1.0,
+    SlotCategory.BUDGET: 1.0,
+}
+
+
+def slot_weight(slot: SlotResult) -> float:
+    if slot.blocker:
+        return BLOCKER_WEIGHT
+    return CATEGORY_WEIGHT.get(slot.category, 1.0)
 
 
 def calculate_completeness(slots: List[SlotResult]) -> CompletenessScore:
-    """
-    Calculate blocker-weighted completeness score.
-    Blockers (deliverables, pages, features, deadline) weigh more.
-    Scope and deadline weighted above style.
-    """
-    total_blockers = sum(1 for s in slots if s.blocker)
-    confirmed_blockers = sum(1 for s in slots if s.blocker and s.status == PointStatus.CONFIRMED)
-    
-    # Count by category
-    categories = {
-        SlotCategory.SCOPE: {"total": 0, "confirmed": 0},
-        SlotCategory.DEADLINE: {"total": 0, "confirmed": 0},
-        SlotCategory.CONTENT: {"total": 0, "confirmed": 0},
-        SlotCategory.STYLE: {"total": 0, "confirmed": 0},
-        SlotCategory.BUDGET: {"total": 0, "confirmed": 0},
-    }
-    
+    total_blockers = sum(1 for slot in slots if slot.blocker)
+    confirmed_blockers = sum(
+        1 for slot in slots if slot.blocker and slot.status == PointStatus.CONFIRMED
+    )
+
+    categories = {category: {"total": 0, "confirmed": 0} for category in SlotCategory}
     for slot in slots:
-        cat = slot.category
-        if cat in categories:
-            categories[cat]["total"] += 1
-            if slot.status == PointStatus.CONFIRMED:
-                categories[cat]["confirmed"] += 1
-    
-    # Weighted score calculation
-    # Blockers contribute most, then scope/deadline, then content/style/budget
-    weighted_confirmed = 0
-    weighted_total = 0
-    
-    for slot in slots:
-        weight = 1.0
-        if slot.blocker:
-            weight = BLOCKER_WEIGHT
-        elif slot.category == SlotCategory.SCOPE:
-            weight = SCOPE_WEIGHT
-        elif slot.category == SlotCategory.DEADLINE:
-            weight = DEADLINE_WEIGHT
-        elif slot.category == SlotCategory.CONTENT:
-            weight = CONTENT_WEIGHT
-        elif slot.category == SlotCategory.STYLE:
-            weight = STYLE_WEIGHT
-        elif slot.category == SlotCategory.BUDGET:
-            weight = BUDGET_WEIGHT
-        
-        weighted_total += weight
+        categories[slot.category]["total"] += 1
         if slot.status == PointStatus.CONFIRMED:
-            weighted_confirmed += weight
-    
-    score = (weighted_confirmed / weighted_total * 100) if weighted_total > 0 else 0.0
-    
+            categories[slot.category]["confirmed"] += 1
+
+    weighted_total = sum(slot_weight(slot) for slot in slots)
+    weighted_confirmed = sum(
+        slot_weight(slot) for slot in slots if slot.status == PointStatus.CONFIRMED
+    )
+    score = (weighted_confirmed / weighted_total * 100) if weighted_total else 0.0
+
     return CompletenessScore(
         score=round(score, 1),
         confirmed_blockers=confirmed_blockers,

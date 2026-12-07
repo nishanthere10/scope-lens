@@ -1,59 +1,69 @@
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-.env
-.venv
-env/
+.venv/
 venv/
-ENV/
-env.bak/
-venv.bak/
-
-# SQLite
+.env
 *.db
+*.db-*
 *.db-journal
-
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Logs
-*.log
+*.db-wal
+*.db-shm
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+pip-wheel-metadata/
 
 # Frontend
 frontend/node_modules/
 frontend/.next/
 frontend/out/
-frontend/build/
+frontend/.env.local
+frontend/.env
 frontend/*.log
+frontend/tsconfig.tsbuildinfo
+frontend/.turbo/
 
-# Test files
-test_*.py
-pytest_cache/
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+*.suo
+*.user
 
-# Audit
-audit.db
+# Test artifacts
+.coverage
+*.lcov
+.nyc_output/
+vitest-*.log
+playwright-report/
+test-results/
+
+# Build outputs
+*.log
+*.tsbuildinfo
+.eslintcache
+
+# Secrets / sensitive
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+.env.production
+.env.staging
+*.secret
+
+# OS / editor junk
+*~
+.*.swp
+.*.swo
+*.bak
+*.tmp
+*.temp

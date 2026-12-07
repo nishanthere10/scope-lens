@@ -1,16 +1,17 @@
-import os
-import logging
-from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
+"""FastAPI entry point - one endpoint: POST /analyse (spec §7)."""
 
-from api.models import AnalyzeRequest, AnalyzeResponse
-from api.agent import run_analysis
-from api.audit import init_db, create_audit_entry
-from api.slots import SLOTS, LEXICON
+import logging
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
+
+from api.agent import default_slot_results, run_analysis
+from api.audit import create_audit_entry, init_db
+from api.models import AnalyzeRequest, AnalyzeResponse, RequestType
 from api.score import calculate_completeness
-from api.brief import assemble_brief, assemble_checklist, assemble_questions
-from api.verify import verify_points, filter_verified_points
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -19,139 +20,73 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    logger.info("Database initialized")
+    logger.info("ScopeLens API ready")
     yield
-    logger.info("Shutting down")
 
 
-app = FastAPI(
-    title="ScopeLens API",
-    version="1.0.0",
-    lifespan=lifespan
-)
+app = FastAPI(title="ScopeLens API", version="1.0.0", lifespan=lifespan)
 
+_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "SCOPELENS_CORS_ORIGINS",
+        "http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001,http://localhost:3010,http://127.0.0.1:3010",
+    ).split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
 
 
-def build_fallback_response(request: AnalyzeRequest) -> AnalyzeResponse:
-    """Fallback response when LLM extraction fails - uses deterministic layer only."""
-    from api.models import PointStatus, SlotResult, SlotCategory, ExtractedPoint, CompletenessScore
-    
-    # Lexicon flags
-    lexicon_flags = []
-    request_lower = request.request_text.lower()
-    for term in LEXICON:
-        if term.term.lower() in request_lower:
-            import re
-            pattern = re.compile(re.escape(term.term), re.IGNORECASE)
-            match = pattern.search(request.request_text)
-            if match:
-                from api.models import LexiconFlag
-                lexicon_flags.append(LexiconFlag(
-                    term=term.term,
-                    decision=term.decision,
-                    category=term.category,
-                    matched_text=match.group()
-                ))
-    
-    # Slot results - all Missing initially
-    slot_results = []
-    for slot in SLOTS:
-        slot_results.append(SlotResult(
-            id=slot.id,
-            name=slot.name,
-            status=PointStatus.MISSING,
-            quote=None,
-            explanation=None,
-            question=slot.question,
-            blocker=slot.blocker,
-            rank=slot.rank,
-            category=slot.category
-        ))
-    
-    # Check for explicit deliverables mention
-    deliverables_keywords = ["website", "site", "page", "app", "application", "dashboard", "portal"]
-    if any(kw in request_lower for kw in deliverables_keywords):
-        for sr in slot_results:
-            if sr.id == "deliverables":
-                sr.status = PointStatus.CONFIRMED
-                sr.quote = next(kw for kw in deliverables_keywords if kw in request_lower)
-                sr.explanation = "Deliverable type mentioned in request"
-                break
-    
-    # Completeness
-    completeness = calculate_completeness(slot_results)
-    
-    # Brief, checklist, questions
-    brief = assemble_brief(slot_results, [])
-    checklist = assemble_checklist(slot_results)
-    questions = assemble_questions(slot_results)
-    
-    return AnalyzeResponse(
-        points=[],
-        slots=slot_results,
-        completeness=completeness,
-        brief=brief,
-        checklist=checklist,
-        questions=questions,
-        lexicon_flags=lexicon_flags,
-        audit_id="fallback"
+def _note_for(request: AnalyzeRequest) -> str | None:
+    if request.request_type == RequestType.WEBSITE:
+        return None
+    return (
+        f"{request.request_type.value} requests use the website matrix in Round 2; "
+        f"the {request.request_type.value} matrix is a Round 3 improvement."
     )
 
 
 @app.post("/analyse", response_model=AnalyzeResponse)
-async def analyse(request: AnalyzeRequest):
-    """
-    Analyze a vague project request and return structured brief.
-    """
-    logger.info(f"Analyzing request: {request.request_text[:100]}...")
-    
-    # Only website is live in Round 2
-    if request.request_type != "website":
-        logger.warning(f"Request type {request.request_type} not live - using website behavior")
-    
+async def analyse(request: AnalyzeRequest) -> AnalyzeResponse:
+    logger.info("Analysing %s request (%d chars)", request.request_type.value, len(request.request_text))
+
+    state = await run_in_threadpool(run_analysis, request)
+    # Defensive: even if Rank failed, return a well-formed deterministic
+    # response (spec §6 fallback) instead of a 500.
+    slots = state.get("slot_results") or default_slot_results()
+    completeness = state.get("completeness") or calculate_completeness(slots)
+    response = AnalyzeResponse(
+        points=state.get("points", []),
+        slots=slots,
+        completeness=completeness,
+        brief=state.get("brief", []),
+        checklist=state.get("checklist", []),
+        questions=state.get("questions", []),
+        lexicon_flags=state.get("lexicon_flags", []),
+        audit_id="unavailable",
+        note=_note_for(request),
+    )
+
     try:
-        # Run full pipeline
-        result = await run_analysis(request)
-        
-        # Build response
-        response = AnalyzeResponse(
-            points=result.verified_points,
-            slots=result.slot_results,
-            completeness=result.completeness,
-            brief=result.brief,
-            checklist=result.checklist,
-            questions=result.questions,
-            lexicon_flags=result.lexicon_flags,
-            audit_id="pending"
-        )
-        
-        # Audit log
-        try:
-            audit_entry = create_audit_entry(request, response)
-            response.audit_id = audit_entry.id
-        except Exception as e:
-            logger.error(f"Audit logging failed: {e}")
-        
-        return response
-        
-    except Exception as e:
-        logger.error(f"Analysis failed: {e}, using fallback")
-        # Fallback: deterministic layer only
-        return build_fallback_response(request)
+        response.audit_id = await run_in_threadpool(create_audit_entry, request, response)
+    except Exception:
+        logger.exception("Audit logging failed; returning the brief without an audit id")
+
+    return response
 
 
 @app.get("/health")
-async def health():
+async def health() -> dict:
     return {"status": "ok", "service": "ScopeLens API"}
 
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", 8000)))
+
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")))

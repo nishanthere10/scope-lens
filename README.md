@@ -1,113 +1,160 @@
-# ScopeLens — CodeAstra Round 2
+# ScopeLens
 
-**Paste a vague client request. Get back a verified brief, a completeness score, and the exact questions that unblock the build.**
+Paste a vague client request. Get back a quote-verified brief, a blocker-weighted
+completeness score, the decisions still missing, and the exact questions that
+unblock the build.
 
-## Features (per Round 2 spec)
+Built for **CodeAstra India 2026, Round 2** (team *Breaking Good*, solo).
 
-1. **Evidence-linked sorting** — Confirmed/Unclear/Missing points with verbatim quotes. Click a point → highlights source quote in original request.
-2. **12-slot website coverage matrix** — deliverables, pages, features, content owner, assets, deadline, budget, acceptance, approver, revisions, hosting, maintenance.
-3. **Blocker-weighted completeness score** — scope/deadline blockers weigh more than style.
-4. **52-term vague-language lexicon v1.0** — each flag names the open decision it leaves.
-5. **Ranked clarification queue** — 5–8 questions ordered: scope → deadline → content → style.
-6. **Edit in place** — brief, checklist, questions all editable.
-7. **Separate export pack** — copy each output or download full Markdown.
+- Landing: `/` — one button opens the analyzer.
+- Product: `/app` — the full workspace.
+
+## What it does
+
+1. Paste a project request (the website matrix is live in Round 2).
+2. Every point is sorted into **Confirmed / Unclear / Missing**, with a
+   **verbatim quote** for every Confirmed and Unclear point.
+3. Select a point to highlight the exact source span in the request.
+4. See a **blocker-weighted completeness score** with a per-category breakdown.
+5. Review every vague term and **the decision it leaves open** in one panel.
+6. Read a **deliverables checklist** and **5–8 ranked client questions**.
+7. **Edit** the brief, checklist and questions in place.
+8. **Merge a client follow-up**: paste their answers, re-run the same pipeline,
+   and see a change log of which slots flipped and what is still open.
+9. **Copy** each output separately or **download** everything as one Markdown file.
+
+No login and no saved history.
+
+## How it works
+
+The model proposes; deterministic code decides.
+
+```
+POST /analyse ──► LangGraph: Extract ──► Verify ──► Slot-check ──► Rank ──► brief
+                                  │           │            │           │
+                                Groq       quote-or-    52-term     blocker-
+                            gpt-oss-120b   reject +     lexicon     weighted
+                            (JSON, temp 0) spans        flags       score
+```
+
+- `api/verify.py` — quote-or-reject: case/whitespace-insensitive matching that
+  returns the exact original substring plus its character span.
+- `api/lexicon.py` — word-boundary vague-language detection; hits become Unclear
+  points and name the open decision.
+- `api/slots.py` — the 12-slot website matrix, validated at startup.
+- `api/score.py` — blocker-weighted completeness (blockers ×3, other
+  scope/deadline ×2, content/style/budget ×1).
+- `api/brief.py` — brief, checklist and questions assembled by code from the
+  slot verdicts, never by the model.
+- `api/audit.py` — append-only SQLite (WAL) audit log with an HMAC-SHA256 hash
+  chain; no readable request text is stored.
+- `api/agent.py` — the four-node LangGraph pipeline.
+- `api/extract.py` — Groq extraction (JSON mode, temperature 0), one retry on
+  invalid output, a 25s request budget, and a deterministic fallback.
+- `frontend/src/lib/api.ts` — runtime response guard (Pydantic owns inbound,
+  this rejects a malformed response before the UI can render it).
+
+If `GROQ_API_KEY` is absent, the model times out, or the model output is
+unusable, the API still returns the slot checklist, lexicon flags and verified
+deterministic points — the page never shows a blank result.
+
+## Measured results
+
+Five spec cases, real API, first run of the day (single request at a time):
+
+| # | Request | Score | Blockers | Confirmed slots | Time |
+|---|---|---|---|---|---|
+| 1 | `Build a modern website quickly.` | 13.0% | 1/4 | Deliverables | 5.1s |
+| 2 | 5-page dental site, launch 15 March | 39.1% | 3/4 | Deliverables, Pages, Deadline | 4.0s |
+| 3 | `make an app for my shop, simple, launch soon` | 13.0% | 1/4 | Deliverables (app note) | 3.2s |
+| 4 | Hinglish bakery site, `jaldi` | 26.1% | 2/4 | Deliverables, Pages | 3.4s |
+| 5 | Hinglish, `next month`, budget later | 13.0% | 1/4 | Deliverables (deadline Unclear) | 0.7s* |
+
+\*Case 5 hit the deterministic fallback in that run; the rules now surface
+`next month` as Unclear instead of Missing. With a live model the result can
+add more points. The first case is contract-tested and always lands on
+13.0%, 1/4 blockers, with `modern` and `quickly` Unclear.
 
 ## Stack
 
-- **Frontend**: Next.js 14.2, TypeScript strict, Tailwind CSS 3.4
-- **Backend**: FastAPI 0.136, Python 3.12, Pydantic v2
-- **Model**: Groq Llama 3.3 70B Versatile (JSON mode, temp 0) — optional, fallback works without
-- **Storage**: SQLite WAL + HMAC-SHA256 audit log
-- **Deploy**: Frontend → Vercel, API → Render
+- Next.js 14.2 (App Router), TypeScript strict, Tailwind 3.4.
+- FastAPI + Pydantic v2.
+- LangGraph `StateGraph` with Extract → Verify → Slot-check → Rank.
+- Groq `openai/gpt-oss-120b` via the OpenAI-compatible API, JSON mode,
+  temperature 0, `GROQ_MODEL` overridable.
+- SQLite in WAL mode for the audit chain; no other storage.
 
-## Quick Start
+## Run it locally
 
-### Backend
+Backend (Python 3.12+):
+
 ```bash
-cd api
-pip install -r ../requirements.txt
-# Optional: set GROQ_API_KEY for LLM extraction
-export GROQ_API_KEY=your_key_here
-uvicorn main:app --host 0.0.0.0 --port 8000
+python -m venv .venv
+.venv/Scripts/pip install -r requirements.txt   # Windows
+# source .venv/bin/activate && pip install -r requirements.txt   # macOS/Linux
+
+# optional: put GROQ_API_KEY in .env, or export it
+uvicorn api.main:app --reload --port 8000
 ```
 
-### Frontend
+Frontend (Node 20+):
+
 ```bash
 cd frontend
 npm install
+cp .env.example .env.local   # NEXT_PUBLIC_API_URL=http://localhost:8000
 npm run dev
-# Runs on http://localhost:3001
 ```
 
-Set `NEXT_PUBLIC_API_URL` in `.env.local` to point to backend.
+Open `http://localhost:3000` and press **Open the analyzer**.
 
-## API
+## Test
 
-### POST /analyse
-```json
-{
-  "request_text": "Build a modern website quickly.",
-  "request_type": "website"
-}
-```
-
-Response:
-```json
-{
-  "points": [...],
-  "slots": [...],
-  "completeness": {"score": 13.0, "confirmed_blockers": 1, "total_blockers": 4, ...},
-  "brief": [...],
-  "checklist": [...],
-  "questions": [...],
-  "lexicon_flags": [...],
-  "audit_id": "..."
-}
-```
-
-### GET /health
-Health check endpoint.
-
-## Test Cases (from spec §8)
-
-| Input | Expected |
-|-------|----------|
-| "Build a modern website quickly." | 1/12 confirmed (deliverables), "modern"/"quickly" flagged |
-| "5-page website with Home, About, Services, Contact, Blog. Launch by March 15. Budget $10k-15k." | Pages, deadline, budget confirmed |
-| "make an app for my shop, simple, launch soon" | App request (website behavior with note) |
-| "mujhe ek website chahiye jaldi, modern design ke saath" | Hinglish, lexicon flags |
-| "Need a website by Diwali se pehle, modern and clean" | Date in words, lexicon flags |
-
-Run tests:
 ```bash
-cd api
-pytest ../tests/test_deterministic.py -v
-python test_all_cases.py
+.venv/Scripts/python -m pytest -q
+cd frontend && npm run build
 ```
 
-## Deterministic Layer (works without Groq key)
+36 pytest tests cover quote verification, lexicon word-boundaries, slot data,
+scoring, brief assembly, the API contract (including the first spec case), the
+deterministic date/budget/page rules, relative deadlines, follow-up text,
+the model retry/downgrade/drop paths, and audit-chain integrity/tamper detection.
 
-The core logic is pure Python — no model required:
-- `verify.py` — quote-or-reject (exact substring match)
-- `lexicon.json` — 52 vague terms v1.0
-- `slots.py` — 12 website slots from `scopelens-website-slots-v1.json`
-- `score.py` — blocker-weighted completeness
-- `brief.py` — assembles from Confirmed only
-- `audit.py` — SQLite WAL + HMAC-SHA256 chain
+The first spec case must always come out as:
 
-## Deployment
+```
+"Build a modern website quickly." -> 1 of 12 confirmed (deliverables),
+"modern" and "quickly" Unclear, everything else Missing, score 13.0%.
+```
 
-1. **Backend → Render**: Set `GROQ_API_KEY` env var, deploy `api` folder
-2. **Frontend → Vercel**: Set `NEXT_PUBLIC_API_URL` to Render URL, deploy `frontend` folder
-3. **Warm Render** before submitting (free tier cold starts ~1 min)
+## Deploy
 
-## Disclosure (per organizer rules)
+- API: Render (`render.yaml`). Set `GROQ_API_KEY`, `SCOPELENS_HMAC_SECRET`,
+  `SCOPELENS_CORS_ORIGINS` (the Vercel origin) and optionally `GROQ_MODEL`.
+  Health check: `GET /health`.
+- Frontend: Vercel. Set `NEXT_PUBLIC_API_URL` to the Render URL **at build time**.
+- Warm the API once after deploy, then test the whole flow in an incognito
+  window. The landing page also fires a health request to warm a cold instance.
 
-- Extractor uses Groq Llama 3.3 70B (JSON mode, temp 0)
-- Brief assembled by deterministic code (not LLM)
-- Code written with AI assistance
-- Lexicon & slot matrices from Round 1 plan
+## Data provenance
 
-## License
+- The authentic Round 1 artifacts (`scopelens-website-slots-v1.json`,
+  `scopelens-lexicon-v1.json`) were not available at build time, so the slot
+  matrix and lexicon in `api/slots.json` / `api/lexicon.json` are a
+  reconstruction matching the Round 1 structure (12 slots, blockers
+  deliverables/pages/features/deadline; 52 vague-language terms). The schema
+  mirrors the originals, so the authentic files can be dropped in unchanged —
+  the app validates both files at startup and the test suite covers the
+  first-test verdicts either way.
+- The first-test verdicts are encoded in the deterministic layer and covered by
+  tests; they are not model-dependent.
 
-Built for CodeAstra India 2026, Round 2. Team **Breaking Good** (solo).
+## Disclosure
+
+- The extractor uses **Groq `openai/gpt-oss-120b`** (JSON mode, temperature 0).
+  The plan named **Llama 3.3 70B Versatile**, which Groq retired before
+  submission; the model id is configurable with `GROQ_MODEL`.
+- The brief, checklist, questions, score and change log are assembled by
+  **deterministic code**, never written by the model.
+- Code was written with **AI assistance**; the builder can explain every part.
+- The audit log stores hashes and metadata, **not readable request text**.

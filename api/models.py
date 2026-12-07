@@ -1,6 +1,9 @@
-from typing import List, Optional, Literal
-from pydantic import BaseModel, Field
+"""Pydantic v2 contracts shared by the API, the agent and the frontend types."""
+
 from enum import Enum
+from typing import List, Optional
+
+from pydantic import BaseModel, Field, model_validator
 
 
 class PointStatus(str, Enum):
@@ -15,6 +18,14 @@ class RequestType(str, Enum):
     DESIGN = "design"
 
 
+class PointSource(str, Enum):
+    """Where a point came from: the model proposal, the lexicon, or a rule."""
+
+    MODEL = "model"
+    LEXICON = "lexicon"
+    RULE = "rule"
+
+
 class SlotCategory(str, Enum):
     SCOPE = "scope"
     DEADLINE = "deadline"
@@ -27,12 +38,38 @@ class AnalyzeRequest(BaseModel):
     request_text: str = Field(..., min_length=1, max_length=10000)
     request_type: RequestType = RequestType.WEBSITE
 
+    @model_validator(mode="after")
+    def _reject_blank(self) -> "AnalyzeRequest":
+        if not self.request_text.strip():
+            raise ValueError("request_text must not be blank")
+        return self
+
 
 class ExtractedPoint(BaseModel):
-    slot_id: str
+    """One Confirmed/Unclear/Missing point produced by the extractor.
+
+    A Confirmed or Unclear point must carry a quote. Missing points never do.
+    ``quote_start``/``quote_end`` are filled by the deterministic verifier so
+    the frontend can highlight the exact span in the original request.
+    """
+
+    slot_id: Optional[str] = None
     status: PointStatus
-    quote: str
-    explanation: str
+    quote: str = ""
+    explanation: str = ""
+    quote_start: Optional[int] = None
+    quote_end: Optional[int] = None
+    source: PointSource = PointSource.MODEL
+
+    @model_validator(mode="after")
+    def _check_evidence(self) -> "ExtractedPoint":
+        if self.status in (PointStatus.CONFIRMED, PointStatus.UNCLEAR) and not self.quote.strip():
+            raise ValueError(f"{self.status.value} point requires a non-empty quote")
+        if self.status == PointStatus.MISSING:
+            self.quote = ""
+            self.quote_start = None
+            self.quote_end = None
+        return self
 
 
 class SlotResult(BaseModel):
@@ -45,6 +82,9 @@ class SlotResult(BaseModel):
     blocker: bool
     rank: int
     category: SlotCategory
+    quote_start: Optional[int] = None
+    quote_end: Optional[int] = None
+    source: Optional[PointSource] = None
 
 
 class LexiconFlag(BaseModel):
@@ -52,6 +92,8 @@ class LexiconFlag(BaseModel):
     decision: str
     category: str
     matched_text: str
+    start: int
+    end: int
 
 
 class CompletenessScore(BaseModel):
@@ -95,16 +137,4 @@ class AnalyzeResponse(BaseModel):
     questions: List[Question]
     lexicon_flags: List[LexiconFlag]
     audit_id: str
-
-
-class AuditLogEntry(BaseModel):
-    id: str
-    input_hash: str
-    request_text: str
-    request_type: RequestType
-    points: List[ExtractedPoint]
-    slots: List[SlotResult]
-    completeness: CompletenessScore
-    brief: List[BriefSection]
-    timestamp: str
-    chain_hash: str
+    note: Optional[str] = None

@@ -6,20 +6,32 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:a11y": "vitest run --reporter=verbose",
+    "test:a11y:watch": "vitest watch"
   },
   "dependencies": {
+    "@sparticuz/chromium": "^121.0.0",
+    "framer-motion": "^12.43.0",
     "next": "14.2.35",
+    "puppeteer-core": "^22.0.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^6.4.0",
+    "@testing-library/react": "^16.0.0",
     "@types/node": "^22.0.0",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
+    "agentation": "^3.1.2",
     "autoprefixer": "^10.4.19",
+    "axe-core": "^4.9.1",
+    "jest-axe": "^9.0.0",
+    "jsdom": "^25.0.0",
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.4",
-    "typescript": "^5.5.0"
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0"
   }
 }

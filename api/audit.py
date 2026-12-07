@@ -1,44 +1,59 @@
-import sqlite3
+"""Append-only SQLite (WAL) audit log with an HMAC-SHA256 hash chain.
+
+Each entry stores only the input hash, the request type, the deterministic
+payload (points, verdicts, completeness, brief) and the chain hashes - never
+the readable request text (spec §6). ``verify_chain`` recomputes every link and
+is covered by tests.
+"""
+
 import hashlib
 import hmac
 import json
+import logging
 import os
-from datetime import datetime
-from typing import Optional
+import secrets
+import sqlite3
+import uuid
 from contextlib import contextmanager
+from datetime import datetime, timezone
+from typing import Iterator, List, Optional
 
-from api.models import AuditLogEntry, AnalyzeRequest, AnalyzeResponse
+from api.models import AnalyzeRequest, AnalyzeResponse
 
-DB_PATH = os.getenv("SCOPELENS_AUDIT_DB", "audit.db")
-HMAC_SECRET = os.getenv("SCOPELENS_HMAC_SECRET", "dev-secret-change-in-production").encode()
+logger = logging.getLogger(__name__)
+
+DEFAULT_DB_PATH = "audit.db"
+GENESIS = "0" * 64
+
+# Dev/test fallback: an ephemeral per-process secret, never a hardcoded one.
+# A restart invalidates verification of entries written before it (acceptable
+# locally; production must set SCOPELENS_HMAC_SECRET - see _secret).
+_EPHEMERAL_SECRET: Optional[bytes] = None
 
 
-def init_db():
-    """Initialize SQLite database with WAL mode."""
-    with get_conn() as conn:
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS audit_log (
-                id TEXT PRIMARY KEY,
-                input_hash TEXT NOT NULL,
-                request_text TEXT NOT NULL,
-                request_type TEXT NOT NULL,
-                points_json TEXT NOT NULL,
-                slots_json TEXT NOT NULL,
-                completeness_json TEXT NOT NULL,
-                brief_json TEXT NOT NULL,
-                timestamp TEXT NOT NULL,
-                chain_hash TEXT NOT NULL
-            );
-        """)
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_log(timestamp);")
-        conn.commit()
+def _db_path() -> str:
+    return os.getenv("SCOPELENS_AUDIT_DB", DEFAULT_DB_PATH)
+
+
+def _secret() -> bytes:
+    global _EPHEMERAL_SECRET
+    secret = os.getenv("SCOPELENS_HMAC_SECRET")
+    if secret:
+        return secret.encode()
+    if os.getenv("SCOPELENS_ENV", "development").lower() == "production":
+        raise RuntimeError("SCOPELENS_HMAC_SECRET must be set in production")
+    if _EPHEMERAL_SECRET is None:
+        _EPHEMERAL_SECRET = secrets.token_bytes(32)
+        logger.warning(
+            "SCOPELENS_HMAC_SECRET unset: using an ephemeral per-process audit "
+            "secret (chain verification will not survive a restart)"
+        )
+    return _EPHEMERAL_SECRET
 
 
 @contextmanager
-def get_conn():
-    """Get database connection with WAL mode."""
-    conn = sqlite3.connect(DB_PATH)
+def get_conn() -> Iterator[sqlite3.Connection]:
+    conn = sqlite3.connect(_db_path())
     conn.row_factory = sqlite3.Row
     try:
         yield conn
@@ -46,114 +61,94 @@ def get_conn():
         conn.close()
 
 
+def init_db() -> None:
+    with get_conn() as conn:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(audit_log)")}
+        if columns and "request_text" in columns:
+            # Legacy schema stored readable request text (spec: never retained);
+            # drop it outright rather than renaming it aside.
+            conn.execute("DROP TABLE audit_log")
+            logger.warning("Dropped legacy audit table that stored request text")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS audit_log (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                id TEXT NOT NULL UNIQUE,
+                input_hash TEXT NOT NULL,
+                request_type TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                prev_hash TEXT NOT NULL,
+                chain_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_log(created_at);")
+        conn.commit()
+
+
 def compute_input_hash(request: AnalyzeRequest) -> str:
-    """Compute SHA256 hash of input request."""
     data = f"{request.request_text}|{request.request_type.value}".encode()
     return hashlib.sha256(data).hexdigest()
 
 
-def compute_chain_hash(previous_hash: str, current_data: str) -> str:
-    """Compute HMAC-SHA256 chain hash."""
-    message = f"{previous_hash}|{current_data}".encode()
-    return hmac.new(HMAC_SECRET, message, hashlib.sha256).hexdigest()
+def _payload(input_hash: str, request_type: str, response: AnalyzeResponse) -> str:
+    payload = {
+        "input_hash": input_hash,
+        "request_type": request_type,
+        "points": [point.model_dump(mode="json") for point in response.points],
+        "slots": [slot.model_dump(mode="json") for slot in response.slots],
+        "completeness": response.completeness.model_dump(mode="json"),
+        "brief": [section.model_dump(mode="json") for section in response.brief],
+    }
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def compute_chain_hash(prev_hash: str, payload_json: str, created_at: str) -> str:
+    message = f"{prev_hash}|{payload_json}|{created_at}".encode()
+    return hmac.new(_secret(), message, hashlib.sha256).hexdigest()
 
 
 def get_last_chain_hash() -> str:
-    """Get the chain hash of the most recent audit entry."""
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT chain_hash FROM audit_log ORDER BY timestamp DESC LIMIT 1"
+            "SELECT chain_hash FROM audit_log ORDER BY seq DESC LIMIT 1"
         ).fetchone()
-        return row["chain_hash"] if row else "0" * 64
+        return row["chain_hash"] if row else GENESIS
 
 
-def serialize_for_chain(request: AnalyzeRequest, response: AnalyzeResponse) -> str:
-    """Serialize request+response for chain hashing (no readable request text retained)."""
-    # Use hashes only, not full text
-    return json.dumps({
-        "input_hash": response.audit_id,  # This is the input hash
-        "points": [p.model_dump() for p in response.points],
-        "slots": [s.model_dump() for s in response.slots],
-        "completeness": response.completeness.model_dump(),
-        "brief": [b.model_dump() for b in response.brief],
-    }, sort_keys=True)
+def create_audit_entry(request: AnalyzeRequest, response: AnalyzeResponse) -> str:
+    """Persist one chained entry and return its id."""
+    input_hash = compute_input_hash(request)
+    prev_hash = get_last_chain_hash()
+    created_at = datetime.now(timezone.utc).isoformat()
+    payload_json = _payload(input_hash, request.request_type.value, response)
+    chain_hash = compute_chain_hash(prev_hash, payload_json, created_at)
+    entry_id = uuid.uuid4().hex
 
-
-def write_audit_log(entry: AuditLogEntry) -> None:
-    """Append audit entry to SQLite with HMAC chain."""
     with get_conn() as conn:
         conn.execute("""
-            INSERT INTO audit_log (id, input_hash, request_text, request_type, points_json, slots_json, 
-                                   completeness_json, brief_json, timestamp, chain_hash)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (
-            entry.id,
-            entry.input_hash,
-            entry.request_text,  # Stored for this session only
-            entry.request_type.value,
-            json.dumps([p.model_dump() for p in entry.points]),
-            json.dumps([s.model_dump() for s in entry.slots]),
-            json.dumps(entry.completeness.model_dump()),
-            json.dumps([b.model_dump() for b in entry.brief]),
-            entry.timestamp,
-            entry.chain_hash
-        ))
+            INSERT INTO audit_log
+                (id, input_hash, request_type, payload_json, prev_hash, chain_hash, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (entry_id, input_hash, request.request_type.value,
+              payload_json, prev_hash, chain_hash, created_at))
         conn.commit()
-
-
-def create_audit_entry(request: AnalyzeRequest, response: AnalyzeResponse) -> AuditLogEntry:
-    """Create and persist audit log entry."""
-    input_hash = compute_input_hash(request)
-    # Add timestamp to make ID unique for repeated requests
-    import time
-    unique_id = f"{input_hash[:16]}{int(time.time() * 1000)}"
-    
-    previous_hash = get_last_chain_hash()
-    chain_data = serialize_for_chain(request, response)
-    chain_hash = compute_chain_hash(previous_hash, chain_data)
-    
-    timestamp = datetime.utcnow().isoformat() + "Z"
-    
-    entry = AuditLogEntry(
-        id=unique_id,
-        input_hash=input_hash,
-        request_text=request.request_text,
-        request_type=request.request_type,
-        points=response.points,
-        slots=response.slots,
-        completeness=response.completeness,
-        brief=response.brief,
-        timestamp=timestamp,
-        chain_hash=chain_hash
-    )
-    
-    write_audit_log(entry)
-    return entry
+    return entry_id
 
 
 def verify_chain() -> bool:
-    """Verify the HMAC chain integrity."""
     with get_conn() as conn:
-        rows = conn.execute(
-            "SELECT id, chain_hash, input_hash, points_json, slots_json, completeness_json, brief_json FROM audit_log ORDER BY timestamp"
+        rows: List[sqlite3.Row] = conn.execute(
+            "SELECT prev_hash, chain_hash, payload_json, created_at "
+            "FROM audit_log ORDER BY seq"
         ).fetchall()
-    
-    if not rows:
-        return True
-    
-    previous_hash = "0" * 64
+
+    previous = GENESIS
     for row in rows:
-        chain_data = json.dumps({
-            "input_hash": row["input_hash"],
-            "points": json.loads(row["points_json"]),
-            "slots": json.loads(row["slots_json"]),
-            "completeness": json.loads(row["completeness_json"]),
-            "brief": json.loads(row["brief_json"]),
-        }, sort_keys=True)
-        
-        expected = compute_chain_hash(previous_hash, chain_data)
-        if expected != row["chain_hash"]:
+        if row["prev_hash"] != previous:
             return False
-        previous_hash = row["chain_hash"]
-    
+        expected = compute_chain_hash(previous, row["payload_json"], row["created_at"])
+        if not hmac.compare_digest(expected, row["chain_hash"]):
+            return False
+        previous = row["chain_hash"]
     return True

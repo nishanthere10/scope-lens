@@ -1,118 +1,273 @@
 "use client";
 
-import { SlotResult, PointStatus, STATUS_COLORS, STATUS_ICONS, SLOT_CATEGORIES } from "@/lib/types";
+import { useState, type ReactNode } from "react";
+import { motion, type Variants } from "framer-motion";
+import {
+  AlertCircleIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  CopyIcon,
+  SparklesIcon,
+  XIcon,
+} from "@/components/icons";
+import {
+  ExtractedPoint,
+  Highlight,
+  PointStatus,
+  SLOT_CATEGORIES,
+  SlotResult,
+} from "@/lib/types";
 
 interface PointsPanelProps {
   slots: SlotResult[];
-  onHighlightQuote: (quote: string | null) => void;
+  points: ExtractedPoint[];
+  onHighlight: (highlight: Highlight | null) => void;
+  onAskQuestion?: (slotId: string) => void;
   highlightedQuote: string | null;
 }
 
-export function PointsPanel({ slots, onHighlightQuote, highlightedQuote }: PointsPanelProps) {
-  const confirmed = slots.filter((s) => s.status === "Confirmed");
-  const unclear = slots.filter((s) => s.status === "Unclear");
-  const missing = slots.filter((s) => s.status === "Missing");
+interface Card {
+  key: string;
+  slotId?: string;
+  name: string;
+  status: PointStatus;
+  quote?: string | null;
+  explanation?: string | null;
+  question?: string | null;
+  blocker?: boolean;
+  tag?: string;
+  start?: number | null;
+  end?: number | null;
+  source?: string | null;
+}
 
-  const renderSlotCard = (slot: SlotResult, index: number) => {
-    const isHighlighted = slot.quote && highlightedQuote === slot.quote;
-    const cat = SLOT_CATEGORIES[slot.category];
-
-    return (
-      <div
-        key={`${slot.id}-${index}`}
-        className={`p-3 rounded-lg border transition-all ${
-          STATUS_COLORS[slot.status]
-        } ${isHighlighted ? "ring-2 ring-yellow-400 shadow-lg" : ""}`}
-        onClick={() => onHighlightQuote(slot.quote || null)}
-      >
-        <div className="flex items-start gap-2">
-          <span className="text-lg flex-shrink-0">{STATUS_ICONS[slot.status]}</span>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="font-medium text-gray-900 dark:text-white truncate">{slot.name}</span>
-              {slot.blocker && (
-                <span className="flex-shrink-0 px-1.5 py-0.5 text-xs bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200 rounded">Blocker</span>
-              )}
-              <span className={`flex-shrink-0 px-1.5 py-0.5 text-xs rounded ${cat.color}`}>
-                {cat.label}
-              </span>
-            </div>
-            {slot.quote && (
-              <p className="text-sm text-gray-600 dark:text-gray-300 italic truncate">
-                "{slot.quote}"
-              </p>
-            )}
-            {slot.explanation && !slot.quote && (
-              <p className="text-sm text-gray-500 dark:text-gray-400 italic">
-                {slot.explanation}
-              </p>
-            )}
-            {!slot.quote && !slot.explanation && (
-              <p className="text-sm text-gray-400 dark:text-gray-500 italic">
-                No matching quote found
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-    );
+function slotCard(slot: SlotResult): Card {
+  return {
+    key: `slot-${slot.id}`,
+    slotId: slot.id,
+    name: slot.name,
+    status: slot.status,
+    quote: slot.quote,
+    explanation: slot.explanation,
+    question: slot.question,
+    blocker: slot.blocker,
+    tag: SLOT_CATEGORIES[slot.category]?.label,
+    start: slot.quote_start,
+    end: slot.quote_end,
+    source: slot.source,
   };
+}
 
-  const Column = ({ title, slots, color, icon }: { 
-    title: string; 
-    slots: SlotResult[]; 
-    color: string; 
-    icon: string;
-  }) => (
-    <div className="flex-1 flex flex-col min-w-0">
-      <div className={`p-3 rounded-t-lg ${color}`}>
-        <h3 className="font-semibold flex items-center gap-2 text-gray-900 dark:text-white">
-          <span>{icon}</span>
-          {title} ({slots.length})
-        </h3>
-      </div>
-      <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-gray-50 dark:bg-gray-800/50">
-        {slots.length === 0 ? (
-          <p className="text-gray-400 dark:text-gray-500 text-center py-8 text-sm">
-            No {title.toLowerCase()} points
-          </p>
+function pointCard(point: ExtractedPoint, index: number): Card {
+  return {
+    key: `point-${index}-${point.quote}`,
+    name: "Vague wording",
+    status: point.status,
+    quote: point.quote,
+    explanation: point.explanation,
+    tag: "Lexicon",
+    start: point.quote_start,
+    end: point.quote_end,
+  };
+}
+
+const STATUS_CLASS: Record<PointStatus, string> = {
+  Confirmed: "st-confirmed",
+  Unclear: "st-unclear",
+  Missing: "st-missing",
+};
+const STATUS_ICON: Record<PointStatus, ReactNode> = {
+  Confirmed: <CheckIcon size={14} />,
+  Unclear: <AlertCircleIcon size={14} />,
+  Missing: <XIcon size={14} />,
+};
+
+/** Cards fade in with a short stagger when a result set lands (opacity only;
+ *  the CSS transition still owns hover transforms). */
+const listVariants: Variants = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.04 } },
+};
+const itemVariants: Variants = {
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } },
+};
+
+function Column({
+  title,
+  status,
+  cards,
+  onHighlight,
+  onAskQuestion,
+  highlightedQuote,
+}: {
+  title: string;
+  status: PointStatus;
+  cards: Card[];
+  onHighlight: (highlight: Highlight | null) => void;
+  onAskQuestion?: (slotId: string) => void;
+  highlightedQuote: string | null;
+}) {
+  return (
+    <div className="points-col">
+      <h3 className="points-col-head">
+        <span aria-hidden="true">{STATUS_ICON[status]}</span>
+        {title}
+        <span className="points-count">{cards.length}</span>
+      </h3>
+      <motion.div
+        className="points-list slim-scroll"
+        variants={listVariants}
+        initial="hidden"
+        animate="show"
+      >
+        {cards.length === 0 ? (
+          <p className="points-empty">Nothing here</p>
         ) : (
-          slots.map((slot, i) => renderSlotCard(slot, i))
+          cards.map((card) => {
+            const selected = Boolean(card.quote && highlightedQuote === card.quote);
+            const canAsk = Boolean(!card.quote && card.slotId && card.question && onAskQuestion);
+            const body = (
+              <>
+                <span className="point-name">
+                  {card.name}
+                  {card.blocker && <span className="point-tag blocker">Blocker</span>}
+                  {card.source === "model" && (
+                    <span className="point-tag ai">
+                      <SparklesIcon size={11} /> AI
+                    </span>
+                  )}
+                  {card.tag && <span className="point-tag lexicon">{card.tag}</span>}
+                </span>
+                {card.quote ? (
+                  <span className="point-quote">“{card.quote}”</span>
+                ) : (
+                  <span className="point-quote none">
+                    {card.explanation || "Not mentioned in the request"}
+                  </span>
+                )}
+                {card.quote && card.explanation && <span className="point-expl">{card.explanation}</span>}
+                {canAsk && (
+                  <span className="point-ask">
+                    Ask the client <ArrowRightIcon size={12} />
+                  </span>
+                )}
+              </>
+            );
+            if (!card.quote && !canAsk) {
+              return (
+                <motion.div
+                  key={card.key}
+                  variants={itemVariants}
+                  className={`point-card static ${STATUS_CLASS[card.status]}`}
+                >
+                  {body}
+                </motion.div>
+              );
+            }
+            if (canAsk) {
+              return (
+                <motion.button
+                  key={card.key}
+                  type="button"
+                  variants={itemVariants}
+                  onClick={() => onAskQuestion?.(card.slotId as string)}
+                  className={`point-card ask pressable ${STATUS_CLASS[card.status]}`}
+                  aria-label={`Show the question that closes ${card.name}`}
+                >
+                  {body}
+                </motion.button>
+              );
+            }
+            return (
+              <motion.button
+                key={card.key}
+                type="button"
+                variants={itemVariants}
+                onClick={() => onHighlight({ quote: card.quote as string, start: card.start ?? null, end: card.end ?? null })}
+                className={`point-card pressable ${STATUS_CLASS[card.status]}${selected ? " selected" : ""}`}
+                aria-pressed={selected}
+              >
+                {body}
+              </motion.button>
+            );
+          })
         )}
-      </div>
+      </motion.div>
     </div>
   );
+}
+
+export function PointsPanel({
+  slots,
+  points,
+  onHighlight,
+  onAskQuestion,
+  highlightedQuote,
+}: PointsPanelProps) {
+  const slottedIds = new Set(slots.map((slot) => slot.id));
+  const slotQuotes = new Set(
+    slots.map((slot) => (slot.quote ?? "").trim().toLowerCase()).filter(Boolean),
+  );
+  // A lexicon hit that already explains a slot verdict is not a second card;
+  // the left-column Vague language panel still lists every flag.
+  const unslotted = points.filter(
+    (point) =>
+      point.status !== "Missing" &&
+      (!point.slot_id || !slottedIds.has(point.slot_id)) &&
+      !(point.quote && slotQuotes.has(point.quote.trim().toLowerCase())),
+  );
+
+  const cards = slots.map(slotCard);
+  const confirmed = cards.filter((card) => card.status === "Confirmed");
+  const unclear = [
+    ...cards.filter((card) => card.status === "Unclear"),
+    ...unslotted.filter((point) => point.status === "Unclear").map(pointCard),
+  ];
+  const missing = cards.filter((card) => card.status === "Missing");
+
+  const [copied, setCopied] = useState(false);
+  const copyableQuotes = [
+    ...slots.filter((s) => s.quote && (s.status === "Confirmed" || s.status === "Unclear")).map((s) => s.quote as string),
+    ...unslotted.filter((p) => p.quote).map((p) => p.quote),
+  ];
+  const copyQuotes = async () => {
+    const text = Array.from(new Set(copyableQuotes)).join("\n");
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
 
   return (
-    <div className="flex flex-col h-full bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
-      <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-        <h2 className="font-semibold text-gray-900 dark:text-white">Extracted Points</h2>
-        <p className="text-sm text-gray-500 mt-1">
-          Click a point to highlight its quote in the original request
-        </p>
+    <section className="panel" aria-label="Extracted points">
+      <div className="panel-head">
+        <div>
+          <h3>Extracted points</h3>
+          <p className="panel-sub">Select a point to highlight its exact quote in the original request.</p>
+        </div>
+        <button
+          type="button"
+          className="btn-copy btn-sm pressable ink"
+          onClick={copyQuotes}
+          disabled={!copyableQuotes.length}
+        >
+          {copied ? "Copied ✓" : <><CopyIcon size={14} /> Copy quotes</>}        </button>
       </div>
-      <div className="flex-1 flex overflow-hidden">
-        <Column
-          title="Confirmed"
-          slots={confirmed}
-          color="bg-green-50 dark:bg-green-900/20"
-          icon="✓"
-        />
-        <div className="w-px bg-gray-200 dark:bg-gray-700" />
-        <Column
-          title="Unclear"
-          slots={unclear}
-          color="bg-yellow-50 dark:bg-yellow-900/20"
-          icon="?"
-        />
-        <div className="w-px bg-gray-200 dark:bg-gray-700" />
-        <Column
-          title="Missing"
-          slots={missing}
-          color="bg-gray-50 dark:bg-gray-900/20"
-          icon="✗"
-        />
+      <div className="points-grid">
+        <Column title="Confirmed" status="Confirmed" cards={confirmed} onHighlight={onHighlight} onAskQuestion={onAskQuestion} highlightedQuote={highlightedQuote} />
+        <Column title="Unclear" status="Unclear" cards={unclear} onHighlight={onHighlight} onAskQuestion={onAskQuestion} highlightedQuote={highlightedQuote} />
+        <Column title="Missing" status="Missing" cards={missing} onHighlight={onHighlight} onAskQuestion={onAskQuestion} highlightedQuote={highlightedQuote} />
       </div>
-    </div>
+    </section>
   );
 }

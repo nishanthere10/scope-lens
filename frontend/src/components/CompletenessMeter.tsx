@@ -1,6 +1,9 @@
 "use client";
 
+import { useEffect } from "react";
+import { motion, useSpring, useTransform } from "framer-motion";
 import { CompletenessScore } from "@/lib/types";
+import { GaugeIcon } from "@/components/icons";
 
 interface CompletenessMeterProps {
   completeness: CompletenessScore;
@@ -8,68 +11,71 @@ interface CompletenessMeterProps {
 
 export function CompletenessMeter({ completeness }: CompletenessMeterProps) {
   const score = completeness.score;
+  const tone = score >= 70 ? "green" : score >= 40 ? "amber" : "red";
 
-  const getScoreColor = (s: number) => {
-    if (s >= 70) return "text-green-600 dark:text-green-400";
-    if (s >= 40) return "text-yellow-600 dark:text-yellow-400";
-    return "text-red-600 dark:text-red-400";
-  };
+  // Spring the headline number to the new score; the bar below animates via
+  // its CSS transform transition. Reduced-motion users get the final value
+  // immediately (MotionConfig at the workspace root).
+  const spring = useSpring(0, { stiffness: 90, damping: 22, mass: 0.6 });
+  const display = useTransform(spring, (v) => `${Math.max(0, v).toFixed(1)}%`);
+  useEffect(() => {
+    spring.set(score);
+  }, [spring, score]);
 
-  const getScoreBg = (s: number) => {
-    if (s >= 70) return "bg-green-500";
-    if (s >= 40) return "bg-yellow-500";
-    return "bg-red-500";
-  };
+  const groups = [
+    { label: "Scope", confirmed: completeness.confirmed_scope, total: completeness.total_scope },
+    { label: "Deadline", confirmed: completeness.confirmed_deadline, total: completeness.total_deadline },
+    { label: "Content", confirmed: completeness.confirmed_content, total: completeness.total_content },
+    { label: "Style", confirmed: completeness.confirmed_style, total: completeness.total_style },
+    { label: "Budget", confirmed: completeness.confirmed_budget, total: completeness.total_budget },
+  ].filter((group) => group.total > 0);
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="font-semibold text-gray-900 dark:text-white">Completeness Score</h2>
-        <div className="text-right">
-          <div className={`${getScoreColor(score)} text-3xl font-bold`}>
-            {score.toFixed(1)}%
+    <section className="panel" aria-label="Completeness score">
+      <div className="panel-body">
+        <div className="meter-top">
+          <div>
+            <h3 className="meter-title">
+              <GaugeIcon size={17} /> Completeness
+            </h3>
+            <p className="panel-sub meter-desc">
+              Blocker-weighted: blockers ×3, other scope/deadline ×2, content/style/budget ×1.
+            </p>
           </div>
-          <div className="text-sm text-gray-500">
-            {completeness.confirmed_blockers}/{completeness.total_blockers} blockers confirmed
+          <div className="meter-side">
+            <div className={`meter-score ${tone}`}>
+              <motion.span>{display}</motion.span>
+            </div>
+            <div className="meter-sub">
+              {completeness.confirmed_blockers}/{completeness.total_blockers} blockers confirmed
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Progress bar */}
-      <div className="w-full h-3 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden mb-4">
         <div
-          className={`${getScoreBg(score)} h-full rounded-full transition-all duration-500`}
-          style={{ width: `${score}%` }}
-        />
-      </div>
+          className="meter-track"
+          role="progressbar"
+          aria-valuenow={Math.round(score)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={`Completeness ${score.toFixed(1)} percent`}
+        >
+          <div className={`meter-fill ${tone}`} style={{ transform: `scaleX(${score / 100})` }} />
+        </div>
 
-      {/* Breakdown */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-        <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-          <div className="text-blue-800 dark:text-blue-200 font-medium">Scope</div>
-          <div className="text-2xl font-bold text-gray-900 dark:text-white">
-            {completeness.confirmed_scope}/{completeness.total_scope}
+        {groups.length > 0 && (
+          <div className="meter-groups">
+            {groups.map((group) => (
+              <div className="meter-group" key={group.label}>
+                <div className="mg-label">{group.label}</div>
+                <div className="mg-val">
+                  {group.confirmed}/{group.total}
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
-        <div className="p-3 bg-red-50 dark:bg-red-900/20 rounded-lg">
-          <div className="text-red-800 dark:text-red-200 font-medium">Deadline</div>
-          <div className="text-2xl font-bold text-gray-900 dark:text-white">
-            {completeness.confirmed_deadline}/{completeness.total_deadline}
-          </div>
-        </div>
-        <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg">
-          <div className="text-green-800 dark:text-green-200 font-medium">Content</div>
-          <div className="text-2xl font-bold text-gray-900 dark:text-white">
-            {completeness.confirmed_content}/{completeness.total_content}
-          </div>
-        </div>
-        <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg">
-          <div className="text-purple-800 dark:text-purple-200 font-medium">Style</div>
-          <div className="text-2xl font-bold text-gray-900 dark:text-white">
-            {completeness.confirmed_style}/{completeness.total_style}
-          </div>
-        </div>
+        )}
       </div>
-    </div>
+    </section>
   );
 }

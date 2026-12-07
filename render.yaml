@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: scopelens-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.6
+      - key: SCOPELENS_ENV
+        value: production
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SCOPELENS_HMAC_SECRET
+        generateValue: true
+      - key: SCOPELENS_CORS_ORIGINS
+        sync: false

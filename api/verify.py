@@ -1,98 +1,114 @@
-import re
+"""Quote-or-reject: the deterministic evidence gate (spec §6).
+
+Every Confirmed/Unclear point must carry a phrase that really occurs in the
+pasted request. Matching is case- and whitespace-insensitive, but the quote we
+return is always the exact substring of the original text, together with its
+character span, so highlighting is precise. No model call happens here.
+"""
+
 import logging
-from typing import List, Optional
 from dataclasses import dataclass
+from typing import List, Optional, Tuple
 
 from api.models import ExtractedPoint, PointStatus
 
 logger = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class QuoteMatch:
+    quote: str
+    start: int
+    end: int
+
+
 @dataclass
 class VerifiedPoint:
     point: ExtractedPoint
     verified: bool
-    matched_quote: Optional[str] = None
     drop_reason: Optional[str] = None
 
 
-def normalize_text(text: str) -> str:
-    """Normalize case and whitespace for comparison."""
-    return re.sub(r"\s+", " ", text.strip().lower())
+def normalize_with_index(text: str) -> Tuple[str, List[int]]:
+    """Lowercase and collapse whitespace, mapping each normalised char back
+    to its index in the original string."""
+    chars: List[str] = []
+    index: List[int] = []
+    previous_was_space = False
+    for i, ch in enumerate(text):
+        if ch.isspace():
+            if not chars or previous_was_space:
+                continue
+            chars.append(" ")
+            index.append(i)
+            previous_was_space = True
+        else:
+            chars.append(ch.lower())
+            index.append(i)
+            previous_was_space = False
+    while chars and chars[-1] == " ":
+        chars.pop()
+        index.pop()
+    return "".join(chars), index
 
 
-def find_verbatim_quote(request_text: str, quote: str) -> Optional[str]:
-    """
-    Find the verbatim quote in the original request text.
-    Returns the exact matching substring from request_text, or None if not found.
-    """
-    if not quote or not request_text:
+def find_quote(request_text: str, quote: str) -> Optional[QuoteMatch]:
+    """Return the exact substring of request_text matching quote, or None."""
+    if not quote or not quote.strip() or not request_text:
         return None
-    
-    # Try exact match first
-    if quote in request_text:
-        return quote
-    
-    # Try case-insensitive match
-    quote_lower = quote.lower()
-    request_lower = request_text.lower()
-    idx = request_lower.find(quote_lower)
-    if idx >= 0:
-        return request_text[idx:idx + len(quote)]
-    
-    # Try normalized (whitespace-insensitive) match
-    norm_quote = normalize_text(quote)
-    norm_request = normalize_text(request_text)
-    idx = norm_request.find(norm_quote)
-    if idx >= 0:
-        # Find the corresponding position in original text
-        # This is approximate but good enough for highlighting
-        return quote
-    
-    return None
+
+    exact = request_text.find(quote)
+    if exact >= 0:
+        return QuoteMatch(request_text[exact:exact + len(quote)], exact, exact + len(quote))
+
+    normalized_request, index_map = normalize_with_index(request_text)
+    normalized_quote, _ = normalize_with_index(quote)
+    if not normalized_quote:
+        return None
+
+    position = normalized_request.find(normalized_quote)
+    if position < 0:
+        return None
+
+    start = index_map[position]
+    end = index_map[position + len(normalized_quote) - 1] + 1
+    return QuoteMatch(request_text[start:end], start, end)
+
+
+def verify_point(request_text: str, point: ExtractedPoint) -> VerifiedPoint:
+    """Verify one point. Missing points carry no evidence and always pass."""
+    if point.status == PointStatus.MISSING:
+        return VerifiedPoint(point=point, verified=True)
+
+    match = find_quote(request_text, point.quote)
+    if match is None:
+        reason = f"quote not found in request: {point.quote!r}"
+        return VerifiedPoint(point=point, verified=False, drop_reason=reason)
+
+    verified = point.model_copy(update={
+        "quote": match.quote,
+        "quote_start": match.start,
+        "quote_end": match.end,
+    })
+    return VerifiedPoint(point=verified, verified=True)
 
 
 def verify_points(request_text: str, points: List[ExtractedPoint]) -> List[VerifiedPoint]:
-    """
-    Verify each point has a verbatim quote from the request.
-    Points without matching quotes are dropped and logged.
-    """
-    verified = []
-    
+    results: List[VerifiedPoint] = []
     for point in points:
-        matched = find_verbatim_quote(request_text, point.quote)
-        
-        if matched:
-            verified.append(VerifiedPoint(
-                point=ExtractedPoint(
-                    slot_id=point.slot_id,
-                    status=point.status,
-                    quote=matched,
-                    explanation=point.explanation
-                ),
-                verified=True,
-                matched_quote=matched
-            ))
-        else:
-            # Drop the point - no matching quote
+        result = verify_point(request_text, point)
+        if not result.verified:
             logger.warning(
-                f"Dropping point for slot {point.slot_id}: "
-                f"quote '{point.quote}' not found in request"
+                "Dropping %s point for slot %s: %s",
+                point.status.value, point.slot_id, result.drop_reason,
             )
-            verified.append(VerifiedPoint(
-                point=point,
-                verified=False,
-                drop_reason=f"Quote not found in request: '{point.quote}'"
-            ))
-    
-    return verified
+        results.append(result)
+    return results
 
 
-def filter_verified_points(verified_points: List[VerifiedPoint]) -> List[ExtractedPoint]:
-    """Return only successfully verified points with corrected quotes."""
-    return [vp.point for vp in verified_points if vp.verified]
+def filter_verified_points(results: List[VerifiedPoint]) -> List[ExtractedPoint]:
+    return [result.point for result in results if result.verified]
 
 
-def get_dropped_points(verified_points: List[VerifiedPoint]) -> List[VerifiedPoint]:
-    """Return points that were dropped with reasons."""
-    return [vp for vp in verified_points if not vp.verified]
+def get_dropped_points(results: List[VerifiedPoint]) -> List[VerifiedPoint]:
+    return [result for result in results if not result.verified]

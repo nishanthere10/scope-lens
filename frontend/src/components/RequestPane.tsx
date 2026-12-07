@@ -1,150 +1,204 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { ExtractedPoint } from "@/lib/types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Highlight } from "@/lib/types";
+import { FileTextIcon, PenLineIcon, QuoteIcon } from "@/components/icons";
 
 interface RequestPaneProps {
   requestText: string;
   onTextChange: (text: string) => void;
   onAnalyze: () => void;
   isAnalyzing: boolean;
-  highlightedQuote: string | null;
-  onHighlightQuote: (quote: string | null) => void;
-  points: ExtractedPoint[];
+  highlight: Highlight | null;
+  onClearHighlight: () => void;
+  examples: string[];
+  /** Human labels for the example chips; full text stays in the title/aria-label. */
+  exampleTitles?: string[];
+  /** Pane font size in rem. */
+  fontSize?: number;
 }
+
+type Mode = "edit" | "evidence";
 
 export function RequestPane({
   requestText,
   onTextChange,
   onAnalyze,
   isAnalyzing,
-  highlightedQuote,
-  onHighlightQuote,
-  points,
+  highlight,
+  onClearHighlight,
+  examples,
+  exampleTitles,
+  fontSize = 1.65,
 }: RequestPaneProps) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [localText, setLocalText] = useState(requestText);
+  const [mode, setMode] = useState<Mode>("edit");
+  const markRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    setLocalText(requestText);
-  }, [requestText]);
+    if (highlight) setMode("evidence");
+  }, [highlight]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const newText = e.target.value;
-    setLocalText(newText);
-    onTextChange(newText);
-  };
-
-  const handleAnalyze = () => {
-    if (localText.trim().length > 0) {
-      onHighlightQuote(null);
-      onAnalyze();
+  useEffect(() => {
+    if (mode === "evidence") {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      markRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
     }
+  }, [mode, highlight]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && highlight) onClearHighlight();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [highlight, onClearHighlight]);
+
+  const onTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+    let next: Mode = mode;
+    if (e.key === "Home") next = "edit";
+    else if (e.key === "End") next = "evidence";
+    else next = mode === "edit" ? "evidence" : "edit";
+    if (next === "evidence" && !highlight) return;
+    e.preventDefault();
+    setMode(next);
+    const btns = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
+    btns[next === "edit" ? 0 : 1]?.focus();
   };
 
-  const handleTextSelect = () => {
-    if (textareaRef.current) {
-      const start = textareaRef.current.selectionStart;
-      const end = textareaRef.current.selectionEnd;
-      if (start !== end) {
-        const selected = localText.substring(start, end);
-        onHighlightQuote(selected);
-      }
+  const span = useMemo(() => {
+    if (!highlight) return null;
+    const { quote, start, end } = highlight;
+    if (start != null && end != null && requestText.slice(start, end) === quote) {
+      return { start, end };
     }
-  };
-
-  const renderHighlightedText = () => {
-    if (!highlightedQuote || !localText.includes(highlightedQuote)) {
-      return <pre className="whitespace-pre-wrap text-gray-900 dark:text-gray-100">{localText}</pre>;
-    }
-
-    const parts = localText.split(highlightedQuote);
-    return (
-      <pre className="whitespace-pre-wrap text-gray-900 dark:text-gray-100">
-        {parts.map((part, i) => (
-          <React.Fragment key={i}>
-            {part}
-            {i < parts.length - 1 && (
-              <mark className="highlight-quote">{highlightedQuote}</mark>
-            )}
-          </React.Fragment>
-        ))}
-      </pre>
-    );
-  };
+    const index = requestText.toLowerCase().indexOf(quote.toLowerCase());
+    return index >= 0 ? { start: index, end: index + quote.length } : null;
+  }, [highlight, requestText]);
 
   return (
-    <div className="flex flex-col h-full bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
-      {/* Header */}
-      <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="font-semibold text-gray-900 dark:text-white">Original Request</h3>
-          <span className="text-sm text-gray-500">{localText.length} characters</span>
-        </div>
-        <div className="flex gap-2">
+    <div className="request-pane">
+      <div className="request-pane-head">
+        <span className="rp-title">
+          <FileTextIcon size={15} />
+          {requestText.includes("Client follow-up:") ? "Request + follow-up" : "Original request"}
+        </span>
+        <div className="rp-tabs" role="tablist" aria-label="Request view" onKeyDown={onTabKeyDown}>
           <button
-            onClick={handleAnalyze}
-            disabled={isAnalyzing || localText.trim().length === 0}
-            className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            type="button"
+            role="tab"
+            aria-selected={mode === "edit"}
+            onClick={() => setMode("edit")}
+            className="pressable"
           >
-            {isAnalyzing ? "Analyzing..." : "Analyze Request"}
+            <PenLineIcon size={13} /> Edit
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "evidence"}
+            onClick={() => setMode("evidence")}
+            disabled={!highlight}
+            title="Click any point to see its exact quote in context"
+            className="pressable"
+          >
+            <QuoteIcon size={13} /> Evidence
           </button>
         </div>
       </div>
 
-      {/* Text Area */}
-      <div className="flex-1 p-4 overflow-auto min-h-0">
-        <textarea
-          ref={textareaRef}
-          value={localText}
-          onChange={handleChange}
-          onSelect={handleTextSelect}
-          onClick={handleTextSelect}
-          placeholder="Paste a vague client request here... e.g., 'Build a modern website quickly.'"
-          className="w-full h-full min-h-[400px] resize-none border-none outline-none bg-transparent text-gray-900 dark:text-gray-100 placeholder-gray-400 text-base leading-relaxed font-mono"
-          spellCheck={false}
-        />
-        {highlightedQuote && (
-          <div className="mt-3 p-3 bg-yellow-50 dark:bg-yellow-900/30 border border-yellow-200 dark:border-yellow-800 rounded-lg">
-            <p className="text-sm text-yellow-800 dark:text-yellow-200">
-              <strong>Highlighted:</strong> "{highlightedQuote}"
-            </p>
-            <button
-              onClick={() => onHighlightQuote(null)}
-              className="mt-2 text-xs text-yellow-600 dark:text-yellow-400 hover:underline"
-            >
-              Clear highlight
-            </button>
+      <div className="request-pane-body slim-scroll">
+        {mode === "edit" ? (
+          <textarea
+            name="request"
+            autoComplete="off"
+            value={requestText}
+            onChange={(event) => onTextChange(event.target.value)}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                event.preventDefault();
+                onAnalyze();
+              }
+            }}
+            placeholder="Paste a request — e.g. “Build a modern website quickly.”"
+            className="request-textarea"
+            style={{ fontSize: `${fontSize}rem` }}
+            spellCheck={false}
+            aria-label="Client request"
+          />
+        ) : (
+          <div>
+            <div className="evidence-head">
+              <p className="evidence-label">Evidence view</p>
+              <button onClick={onClearHighlight} className="evidence-clear pressable">
+                Clear highlight
+              </button>
+            </div>
+            <pre className="evidence-view" style={{ fontSize: `${fontSize}rem` }}>
+              {span ? (
+                <>
+                  {requestText.slice(0, span.start)}
+                  <mark
+                    ref={(element) => {
+                      markRef.current = element;
+                    }}
+                  >
+                    {requestText.slice(span.start, span.end)}
+                  </mark>
+                  {requestText.slice(span.end)}
+                </>
+              ) : (
+                requestText
+              )}
+            </pre>
+            {highlight && !span && (
+              <p className="evidence-note warn">
+                This quote could not be located in the current request text.
+              </p>
+            )}
+            {highlight && (
+              <p className="evidence-note">
+                <strong>Quote:</strong> “{highlight.quote}”
+                {span && (
+                  <span className="evidence-span">
+                    Span {span.start}–{span.end}
+                  </span>
+                )}
+              </p>
+            )}
           </div>
         )}
       </div>
 
-      {/* Quick test buttons */}
-      <div className="p-4 border-t border-gray-200 dark:border-gray-700">
-        <p className="text-xs text-gray-500 mb-2">Quick tests:</p>
-        <div className="flex flex-wrap gap-2">
-          {[
-            "Build a modern website quickly.",
-            "We need a 5-page website with Home, About, Services, Contact, and Blog. Launch by March 15. Budget $10k-15k.",
-            "make an app for my shop, simple, launch soon",
-            "mujhe ek website chahiye jaldi, modern design ke saath",
-            "Need a website by Diwali se pehle, modern and clean",
-          ].map((test, i) => (
+      {mode === "edit" && !highlight && (
+        <p className="rp-hint">Select a point on the right to see its quote in context.</p>
+      )}
+
+      <div className="rp-foot">
+        <div className="rp-examples slim-scroll">
+          <span className="rp-examples-label">Examples</span>
+          {examples.map((example, index) => (
             <button
-              key={i}
-              onClick={() => {
-                setLocalText(test);
-                onTextChange(test);
-              }}
-              className="text-xs px-3 py-1 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+              key={example}
+              type="button"
+              onClick={() => onTextChange(example)}
+              className="rp-chip pressable"
+              title={example}
+              aria-label={`Load example: ${example}`}
+              disabled={isAnalyzing}
             >
-              Test {i + 1}
+              {exampleTitles?.[index] ?? `Example ${index + 1}`}
             </button>
           ))}
         </div>
+        <span
+          className="rp-count"
+          data-over={requestText.length > 9000 || undefined}
+          aria-label={`${requestText.length} of 10,000 characters`}
+        >
+          {new Intl.NumberFormat().format(requestText.length)} / {new Intl.NumberFormat().format(10000)}
+        </span>
       </div>
     </div>
   );
 }
-
-import React from "react";

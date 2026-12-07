@@ -1,149 +1,216 @@
 "use client";
 
-import { BriefSection, ChecklistItem, Question } from "@/lib/types";
+import { useState } from "react";
+import type { ComponentType } from "react";
+import {
+  CheckCheckIcon,
+  DownloadIcon,
+  FileTextIcon,
+  ListChecksIcon,
+  MessageQuestionIcon,
+} from "@/components/icons";
+import {
+  AnalyzeResponse,
+  BriefSection,
+  ChecklistItem,
+  Question,
+} from "@/lib/types";
+import { FollowupDiff } from "@/lib/useAnalyzer";
 
 interface ExportBarProps {
+  response: AnalyzeResponse;
   brief: BriefSection[];
   checklist: ChecklistItem[];
   questions: Question[];
   requestText: string;
-  completeness: any;
-  slots: any[];
-  lexiconFlags: any[];
+  followupDiff?: FollowupDiff | null;
 }
 
-export function ExportBar({ 
-  brief, 
-  checklist, 
-  questions, 
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+function buildMarkdown(
+  response: AnalyzeResponse,
+  brief: BriefSection[],
+  checklist: ChecklistItem[],
+  questions: Question[],
+  requestText: string,
+  followupDiff?: FollowupDiff | null,
+): string {
+  const { completeness, lexicon_flags, slots } = response;
+  return [
+    "# ScopeLens brief",
+    "",
+    "## Original request",
+    `> ${requestText.split("\n").join("\n> ")}`,
+    "",
+    `## Completeness: ${completeness.score.toFixed(1)}%`,
+    "",
+    `- Blockers: ${completeness.confirmed_blockers}/${completeness.total_blockers}`,
+    `- Scope: ${completeness.confirmed_scope}/${completeness.total_scope}`,
+    `- Deadline: ${completeness.confirmed_deadline}/${completeness.total_deadline}`,
+    `- Content: ${completeness.confirmed_content}/${completeness.total_content}`,
+    `- Style: ${completeness.confirmed_style}/${completeness.total_style}`,
+    `- Budget: ${completeness.confirmed_budget}/${completeness.total_budget}`,
+    "",
+    "## Brief",
+    "",
+    ...brief.flatMap((section) => [`### ${section.title}`, "", section.content || "*To be confirmed*", ""]),
+    "## Deliverables checklist",
+    "",
+    ...checklist.map((item) => `- [${item.done ? "x" : " "}] ${item.text}`),
+    "",
+    "## Client questions",
+    "",
+    ...questions.map((question, index) => `${index + 1}. ${question.text} (closes: ${question.slot_id})`),
+    "",
+    "## Vague wording",
+    "",
+    ...(lexicon_flags.length
+      ? lexicon_flags.map((flag) => `- **${flag.term}** - ${flag.decision} (matched “${flag.matched_text}”)`)
+      : ["- None detected"]),
+    "",
+    ...(followupDiff
+      ? [
+          "## Follow-up changes",
+          "",
+          ...(followupDiff.changes.length
+            ? followupDiff.changes.map(
+                (change) => `- **${change.name}** - ${change.before} → ${change.after}`,
+              )
+            : ["- No slot verdict changed"]),
+          "",
+          `Still open: ${followupDiff.stillOpen.map((slot) => slot.name).join(", ") || "none"}`,
+          "",
+        ]
+      : []),
+    "## Slot verdicts",
+    "",
+    ...slots.map((slot) => `- **${slot.name}** (${slot.status})${slot.quote ? ` - “${slot.quote}”` : ""}`),
+    "",
+    `_Audit id: ${response.audit_id}_`,
+  ].join("\n");
+}
+
+export function ExportBar({
+  response,
+  brief,
+  checklist,
+  questions,
   requestText,
-  completeness,
-  slots,
-  lexiconFlags
+  followupDiff = null,
 }: ExportBarProps) {
-  const copyToClipboard = (text: string, label: string) => {
-    navigator.clipboard.writeText(text).then(() => {
-      alert(`${label} copied to clipboard!`);
-    }).catch(() => {
-      alert(`Failed to copy ${label}`);
-    });
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const copy = async (label: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
+    setCopied(label);
+    window.setTimeout(() => setCopied(null), 2000);
   };
 
-  const generateMarkdown = () => {
-    const lines = [
-      "# ScopeLens Brief",
-      "",
-      "## Original Request",
-      "> " + requestText.split("\n").join("\n> "),
-      "",
-      `## Completeness Score: ${completeness?.score?.toFixed(1) || 0}%`,
-      "",
-      `**Blockers:** ${completeness?.confirmed_blockers || 0}/${completeness?.total_blockers || 0}`,
-      `**Scope:** ${completeness?.confirmed_scope || 0}/${completeness?.total_scope || 0}`,
-      `**Deadline:** ${completeness?.confirmed_deadline || 0}/${completeness?.total_deadline || 0}`,
-      `**Content:** ${completeness?.confirmed_content || 0}/${completeness?.total_content || 0}`,
-      `**Style:** ${completeness?.confirmed_style || 0}/${completeness?.total_style || 0}`,
-      `**Budget:** ${completeness?.confirmed_budget || 0}/${completeness?.total_budget || 0}`,
-      "",
-      "---",
-      "",
-      "## Brief",
-      "",
-      ...brief.flatMap((section) => [
-        `### ${section.title}`,
-        "",
-        section.content || "*To be confirmed*",
-        "",
-      ]),
-      "---",
-      "",
-      "## Deliverables Checklist",
-      "",
-      ...checklist.map((item) => `- [${item.done ? "x" : " "}] ${item.text}`),
-      "",
-      "---",
-      "",
-      "## Client Questions",
-      "",
-      ...questions.map((q, i) => `${i + 1}. ${q.text} (Slot: ${q.slot_id}, Rank: ${q.rank})`),
-      "",
-      "---",
-      "",
-      "## Lexicon Flags",
-      "",
-      ...lexiconFlags.map((f) => `- **${f.term}**: ${f.decision} (matched: "${f.matched_text}")`),
-      "",
-      "---",
-      "",
-      "## Slot Details",
-      "",
-      ...slots.map((s) => {
-        const status = s.status || "Missing";
-        const quote = s.quote ? ` — "${s.quote}"` : "";
-        return `- **${s.name}** (${status})${quote}`;
-      }),
-    ];
-    return lines.join("\n");
-  };
+  const copyBrief = () =>
+    copy("brief", brief.map((section) => `### ${section.title}\n\n${section.content || "*To be confirmed*"}`).join("\n\n"));
+  const copyChecklist = () =>
+    copy("checklist", checklist.map((item) => `- [${item.done ? "x" : " "}] ${item.text}`).join("\n"));
+  const copyQuestions = () =>
+    copy("questions", questions.map((question, index) => `${index + 1}. ${question.text}`).join("\n"));
 
-  const downloadMarkdown = () => {
-    const markdown = generateMarkdown();
-    const blob = new Blob([markdown], { type: "text/markdown" });
+  const download = () => {
+    const markdown = buildMarkdown(response, brief, checklist, questions, requestText, followupDiff);
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `scopelens-brief-${Date.now()}.md`;
-    a.click();
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `scopelens-brief-${Date.now()}.md`;
+    link.click();
     URL.revokeObjectURL(url);
   };
 
-  const copyBrief = () => {
-    const text = brief.map((s) => `### ${s.title}\n\n${s.content || "*To be confirmed*"}`).join("\n\n");
-    copyToClipboard(text, "Brief");
+  const downloadPDF = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/export/pdf`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestText,
+          requestType: response.points.length > 0 ? "website" : "website", // fallback
+          completeness: response.completeness,
+          brief,
+          checklist,
+          questions,
+          lexiconFlags: response.lexicon_flags,
+          slots: response.slots,
+          followupDiff,
+          auditId: response.audit_id,
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error("PDF generation failed");
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `scopelens-brief-${Date.now()}.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error("PDF download failed:", error);
+      // Fallback to markdown
+      download();
+    }
   };
 
-  const copyChecklist = () => {
-    const text = checklist.map((item) => `- [${item.done ? "x" : " "}] ${item.text}`).join("\n");
-    copyToClipboard(text, "Checklist");
-  };
-
-  const copyQuestions = () => {
-    const text = questions.map((q, i) => `${i + 1}. ${q.text}`).join("\n");
-    copyToClipboard(text, "Questions");
-  };
+  const buttons: { label: string; text: string; onClick: () => void; className: string; Icon: ComponentType<{ size?: number }> }[] = [
+    { label: "brief", text: "Copy brief", onClick: copyBrief, className: "ink", Icon: FileTextIcon },
+    { label: "checklist", text: "Copy checklist", onClick: copyChecklist, className: "blue", Icon: ListChecksIcon },
+    { label: "questions", text: "Copy questions", onClick: copyQuestions, className: "blue", Icon: MessageQuestionIcon },
+  ];
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4">
-      <h3 className="font-semibold text-gray-900 dark:text-white mb-3">Export & Copy</h3>
-      <div className="flex flex-wrap gap-2">
-        <button
-          onClick={copyBrief}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
-        >
-          Copy Brief
+    <section className="panel" aria-label="Export">
+      <div className="panel-head tight">
+        <div>
+          <h3>Export pack</h3>
+          <p className="panel-sub">Each button copies that section on its own; the downloads contain everything.</p>
+        </div>
+      </div>
+      <div className="export-row">
+        {buttons.map((button) => (
+          <button
+            key={button.label}
+            type="button"
+            onClick={button.onClick}
+            className={`btn-copy pressable ${button.className}`}
+          >
+            {copied === button.label ? (
+              <>
+                <CheckCheckIcon size={15} /> Copied
+              </>
+            ) : (
+              <>
+                <button.Icon size={15} /> {button.text}
+              </>
+            )}
+          </button>
+        ))}
+        <button type="button" onClick={download} className="btn-copy pressable grey">
+          <DownloadIcon size={15} /> Download Markdown
         </button>
-        <button
-          onClick={copyChecklist}
-          className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm"
-        >
-          Copy Checklist
-        </button>
-        <button
-          onClick={copyQuestions}
-          className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm"
-        >
-          Copy Questions
-        </button>
-        <button
-          onClick={downloadMarkdown}
-          className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors text-sm"
-        >
-          Download Markdown
+        <button type="button" onClick={downloadPDF} className="btn-copy pressable green">
+          <DownloadIcon size={15} /> Download PDF
         </button>
       </div>
-      <p className="text-xs text-gray-500 dark:text-gray-400 mt-3">
-        Each button copies that section to your clipboard. Download gets everything as a single Markdown file.
-      </p>
-    </div>
+    </section>
   );
 }
