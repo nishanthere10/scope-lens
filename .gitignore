@@ -46,6 +46,8 @@ Thumbs.db
 vitest-*.log
 playwright-report/
 test-results/
+test_out*.txt
+pytest-out*.txt
 
 # Build outputs
 *.log
