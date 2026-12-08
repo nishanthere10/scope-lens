@@ -682,6 +682,45 @@ textarea.fm-input { resize: vertical; min-height: 9rem; }
 .btn-copy.green { background: var(--green-ink); }
 .export-note { padding: 0 1.8rem 1.8rem; margin-top: -0.6rem; font-size: 1.25rem; color: var(--muted-soft); }
 
+/* ============================ SAVE & REVISIT ============================ */
+.saveband { background: var(--navy); color: #fff; padding: 9.3rem 4.4rem 9rem; }
+.saveband .uc-head h2 { color: #fff; }
+.saveband .uc-head p { color: rgba(255,255,255,.82); }
+.save-grid { margin-top: 5.2rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.1rem; }
+.save-card {
+  padding: 3.4rem 3.2rem 3.6rem; border: 1px solid rgba(255,255,255,.16);
+  background: rgba(255,255,255,.04);
+}
+.save-disc {
+  width: 4.6rem; height: 4.6rem; flex: none; border-radius: 50%;
+  background: var(--blue); display: grid; place-items: center; margin-bottom: 2.4rem;
+}
+.save-disc svg { width: 2.4rem; height: 2.4rem; }
+.save-card h3 { font-size: 2.2rem; line-height: 1.2; color: #fff; font-weight: 500; }
+.save-card p { margin: 1.2rem 0 0; font-size: 1.55rem; line-height: 1.5; color: rgba(255,255,255,.74); }
+.save-cta { margin-top: 4.6rem; display: flex; justify-content: center; }
+.saveband .btn-explore { background: #fff; color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .saveband .btn-explore:hover { background: #e8eeff; }
+}
+
+/* ============================ PROOF & PRICING ============================ */
+.proofband { background: #f4f4f6; color: var(--ink); padding: 9.3rem 4.4rem 9rem; }
+.proof-list { margin: 5.2rem 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.6rem; }
+.proof-item { display: flex; gap: 1.8rem; align-items: flex-start; }
+.proof-disc {
+  width: 4.2rem; height: 4.2rem; flex: none; border-radius: 50%;
+  background: #fff; border: 1px solid #e0e0e6; display: grid; place-items: center;
+}
+.proof-disc svg { width: 2.2rem; height: 2.2rem; }
+.proof-item h3 { font-size: 2rem; font-weight: 500; color: var(--ink); }
+.proof-item p { margin: .8rem 0 0; font-size: 1.5rem; line-height: 1.5; color: #3c3c44; }
+.pricing-note {
+  margin: 5.6rem 0 0; max-width: 92rem; padding: 2.8rem 3.2rem;
+  background: #fff; border: 1px solid #e6e6ea; font-size: 1.6rem; line-height: 1.55; color: #2a2a31;
+}
+.pricing-note strong { color: var(--ink); font-weight: 500; }
+
 /* ============================ FOOTER ============================ */
 .site-footer { position: relative; background: var(--navy); color: #fff; overflow: hidden; padding: 7rem 4.4rem 4rem; }
 .site-footer .foot-grass { position: absolute; left: -3%; right: -3%; top: 0; width: 106%; height: 9rem; object-fit: cover; opacity: .32; -webkit-mask-image: linear-gradient(to bottom, #000 10%, transparent 90%); mask-image: linear-gradient(to bottom, #000 10%, transparent 90%); transform: rotate(180deg); }
@@ -706,10 +745,12 @@ textarea.fm-input { resize: vertical; min-height: 9rem; }
   .uc-head { flex-direction: column; align-items: flex-start; gap: 2.2rem; }
   .uc-head p { width: auto; max-width: 46.8rem; }
   .uc-grid { grid-template-columns: 1fr; }
+  .save-grid, .proof-list { grid-template-columns: 1fr; }
   .points-grid { grid-template-columns: 1fr; }
   .points-col + .points-col { border-left: none; border-top: 1px solid #ececef; }
   .points-list { max-height: none; }
   .results, .usecases, .site-footer { padding-left: 2.4rem; padding-right: 2.4rem; }
+  .saveband, .proofband { padding-left: 2.4rem; padding-right: 2.4rem; }
 }
 @media (max-width: 560px) {
   html { font-size: 10px; }

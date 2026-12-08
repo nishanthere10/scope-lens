@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
+import { hasStoredSession } from "@/lib/auth";
 import { createProject, listProjects, ProjectSummary, saveAnalysis } from "@/lib/projects";
 import { AnalyzeResponse, BriefSection, ChecklistItem, Question, RequestType } from "@/lib/types";
 
@@ -28,6 +30,7 @@ export function SaveToProject({
   questions,
 }: SaveToProjectProps) {
   const [open, setOpen] = useState(false);
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [selected, setSelected] = useState("");
   const [newName, setNewName] = useState("");
@@ -37,6 +40,11 @@ export function SaveToProject({
 
   useEffect(() => {
     if (!open) return;
+    if (!hasStoredSession()) {
+      setSignedIn(false);
+      return;
+    }
+    setSignedIn(true);
     let cancelled = false;
     listProjects()
       .then((found) => {
@@ -44,7 +52,10 @@ export function SaveToProject({
         setProjects(found);
         if (found.length && !selected) setSelected(found[0].id);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (cancelled) return;
+        setSignedIn(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -113,7 +124,20 @@ export function SaveToProject({
 
       {open ? (
         <div className="proj-save-body">
-          {projects.length > 0 ? (
+          {signedIn === false ? (
+            <div className="proj-field">
+              <p className="proj-note">
+                Sign in with a magic link or OAuth to save this brief to a project and track versions.
+              </p>
+              <div>
+                <Link className="proj-btn primary pressable" href="/login">
+                  Sign in to save
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <>
+              {projects.length > 0 ? (
             <div className="proj-field">
               <label className="proj-label" htmlFor="save-project">
                 Project
@@ -173,11 +197,13 @@ export function SaveToProject({
               {status}
             </p>
           ) : null}
-          {error ? (
-            <p className="proj-error" role="alert">
-              {error}
-            </p>
-          ) : null}
+              {error ? (
+                <p className="proj-error" role="alert">
+                  {error}
+                </p>
+              ) : null}
+            </>
+          )}
         </div>
       ) : null}
     </section>

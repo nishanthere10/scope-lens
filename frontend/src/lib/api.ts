@@ -1,7 +1,19 @@
 import { AnalyzeRequest, AnalyzeResponse } from "./types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-const ANALYSE_TIMEOUT_MS = 90_000; // Render free tier can cold-start for ~1 min.
+/**
+ * Where the browser sends API calls.
+ *
+ * Empty means "same origin": the browser asks the Next.js server, which
+ * forwards the request to the API at `API_ORIGIN` (a runtime variable, see
+ * `frontend/server.js`). Nothing about the API's address is baked into the
+ * bundle at build time, so the same image can be pointed at another API and
+ * the browser never needs a CORS preflight.
+ *
+ * `NEXT_PUBLIC_API_URL` still wins when it is set - that is how local
+ * development talks to an API on another port.
+ */
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
+const ANALYSE_TIMEOUT_MS = 90_000; // A cold container can take ~1 min to boot.
 
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
   const controller = new AbortController();

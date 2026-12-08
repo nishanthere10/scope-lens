@@ -257,6 +257,7 @@ export function BlockerDiscsCard() {
         pointer.current.inside = false;
       }}
     >
+      {/* eslint-disable-next-line @next/next/no-img-element -- decorative parallax layer animated via rAF ref */}
       <img className="card-grass" ref={grassRef} alt="" src={CARD_HILL_URL} width={1600} height={686} loading="lazy" decoding="async" />
       <span className="card-arc" style={{ width: "34rem", height: "34rem", right: "-12rem", top: "-16rem" }} aria-hidden="true" />
       <span className="card-ringbox" style={{ width: "16rem", height: "10rem", left: "3rem", bottom: "9rem" }} aria-hidden="true" />
@@ -392,6 +393,7 @@ export function VerifyStepsCard() {
         target.current = restPos();
       }}
     >
+      {/* eslint-disable-next-line @next/next/no-img-element -- decorative parallax layer animated via rAF ref */}
       <img className="card-grass" ref={grassRef} alt="" src={CARD_HILL_URL} width={1600} height={686} loading="lazy" decoding="async" />
       <span className="card-arc" style={{ width: "38rem", height: "38rem", right: "-14rem", bottom: "-20rem" }} aria-hidden="true" />
       <span className="card-ringbox" style={{ width: "15rem", height: "15rem", right: "5rem", top: "3rem" }} aria-hidden="true" />
@@ -586,6 +588,7 @@ export function CompletenessChartCard({
         hoveringRef.current = false;
       }}
     >
+      {/* eslint-disable-next-line @next/next/no-img-element -- decorative parallax layer animated via rAF ref */}
       <img className="card-grass" ref={grassRef} alt="" src={CARD_GRASS_URL} width={1800} height={771} loading="lazy" decoding="async" style={{ height: "78%" }} />
       <span className="card-arc" style={{ width: "42rem", height: "42rem", left: "-16rem", top: "-22rem" }} aria-hidden="true" />
       <span className="card-ringbox" style={{ width: "18rem", height: "12rem", right: "6rem", bottom: "5rem" }} aria-hidden="true" />

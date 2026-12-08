@@ -5,17 +5,22 @@ import puppeteer from "puppeteer-core";
 /**
  * Browser resolution for the PDF export route.
  *
- * `@sparticuz/chromium` ships a Brotli-compressed Chromium that only unpacks
+ * `@sparticuz/chromium` ships a Brotli-compressed Chromium that unpacks
  * correctly in a serverless layout (Vercel/Lambda). Locally it throws
  * "The input directory ... does not exist", so dev builds fall back to the
  * Chrome/Edge already installed on the machine.
+ *
+ * A container that has no system Chromium can opt into the bundled one with
+ * `SCOPELENS_CHROMIUM_SERVERLESS=1`; the PDF export then degrades to the
+ * Markdown export if the bundled browser cannot start.
  */
 
 const IS_SERVERLESS = Boolean(
   process.env.VERCEL ||
     process.env.AWS_LAMBDA_FUNCTION_NAME ||
     process.env.AWS_EXECUTION_ENV ||
-    process.env.FUNCTIONS_WORKER_RUNTIME,
+    process.env.FUNCTIONS_WORKER_RUNTIME ||
+    process.env.SCOPELENS_CHROMIUM_SERVERLESS,
 );
 
 const LOCAL_BROWSERS = [

@@ -158,21 +158,21 @@ tamper/reorder tests keep guarding it.
 
 
 ### 2.4b Postgres Deployment Config
-- [ ] **Plan** `2.4b.pg` — `render.yaml` Postgres service + `DATABASE_URL`; migration step on deploy
-- [ ] **Build** `2.4b.pg` — `render.yaml` service + env vars; `DATABASE_URL` wiring
-- [ ] **Test** `2.4b.pg` — Suite green against Postgres (same Docker instance as 2.4a)
-- [ ] **Check** `2.4b.pg` — `pytest -q` green on PG
+- [x] **Plan** `2.4b.pg` — `render.yaml` Postgres service + `DATABASE_URL`; migration step on deploy
+- [x] **Build** `2.4b.pg` — `render.yaml` service + env vars; `DATABASE_URL` wiring (`main.py`, `Procfile`)
+- [ ] **Test** `2.4b.pg` — Suite green against Postgres (`tests/test_postgres.py` skipped locally; Docker Desktop not running)
+- [ ] **Check** `2.4b.pg` — `pytest -q` green on PG (pending Docker or managed PG URL)
 - [ ] **Verify** `2.4b.pg` — Deferred with 1.4 (no live deploy this session)
-- [ ] **Polish** `2.4b.pg` — Rollback path documented
+- [x] **Polish** `2.4b.pg` — Rollback path documented (`README.md`)
 
 ### 2.5 Landing Page Refresh
-- [ ] **Plan** `2.5.landing` — Agency-focused hero, "Save & revisit projects" value prop,
-      CTA → `/login`, social proof, pricing hint
-- [ ] **Build** `2.5.landing` — `frontend/src/app/page.tsx`
-- [ ] **Test** `2.5.landing` — a11y suite still green; build passes
-- [ ] **Check** `2.5.landing` — `npm run build` green
-- [ ] **Verify** `2.5.landing` — Visual review; mobile responsive
-- [ ] **Polish** `2.5.landing` — Copy edits; analytics placeholder
+- [x] **Plan** `2.5.landing` — Agency-focused hero, "Save & revisit projects" value prop,
+      dual CTA (`/app` primary no-login entry + `/login` for saved projects), proof, pricing hint
+- [x] **Build** `2.5.landing` — `frontend/src/app/page.tsx`
+- [x] **Test** `2.5.landing` — `landing.a11y.test.tsx` + `SaveToProject.test.tsx` green; 38 Vitest tests pass
+- [x] **Check** `2.5.landing` — `next lint` (0 warnings), `tsc --noEmit`, `npm run build` green
+- [ ] **Verify** `2.5.landing` — Live visual review pending 1.4 deployment
+- [x] **Polish** `2.5.landing` — Copy edits; analytics `data-analytics` hooks; lint warnings cleared
 
 ---
 
