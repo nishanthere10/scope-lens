@@ -1,18 +1,43 @@
+databases:
+  - name: scopelens-db
+    plan: free
+    databaseName: scopelens
+    user: scopelens
+
 services:
   - type: web
     name: scopelens-api
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
+    # The migration runs on boot: `preDeployCommand` is a paid-plan feature,
+    # so a failed migration has to stop the container instead of being
+    # skipped.
+    startCommand: alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.6
       - key: SCOPELENS_ENV
         value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: scopelens-db
+          property: connectionString
       - key: GROQ_API_KEY
         sync: false
+      - key: SCOPELENS_JWT_SECRET
+        generateValue: true
       - key: SCOPELENS_HMAC_SECRET
         generateValue: true
+      # Public address of this API - the OAuth redirect_uri is built from it.
+      - key: SCOPELENS_API_URL
+        sync: false
+      # Where the browser is sent after sign-in, and the origin allowed by CORS.
+      - key: SCOPELENS_FRONTEND_URL
+        sync: false
       - key: SCOPELENS_CORS_ORIGINS
+        sync: false
+      # Magic-link delivery (Resend, or a relay that hands out its own URL).
+      - key: RESEND_API_KEY
         sync: false

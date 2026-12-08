@@ -19,6 +19,16 @@ const nextConfig = {
       },
     ];
   },
+  async rewrites() {
+    const apiOrigin = (process.env.API_ORIGIN || "").replace(/\/$/, "");
+    if (!apiOrigin) return [];
+    return [
+      { source: "/analyse", destination: `${apiOrigin}/analyse` },
+      { source: "/health", destination: `${apiOrigin}/health` },
+      { source: "/auth/:path*", destination: `${apiOrigin}/auth/:path*` },
+      { source: "/projects/:path*", destination: `${apiOrigin}/projects/:path*` },
+    ];
+  },
 }
 
 module.exports = nextConfig

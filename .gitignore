@@ -24,6 +24,7 @@ frontend/node_modules/
 frontend/.next/
 frontend/out/
 frontend/.env.local
+frontend/.env.development.local
 frontend/.env
 frontend/*.log
 frontend/tsconfig.tsbuildinfo
@@ -75,3 +76,6 @@ pytest-out*.txt
 # Stray documents dropped into the repo (personal PDFs, exports, etc.)
 *.pdf
 !docs/**/*.pdf
+
+# Local graphify knowledge graph output
+graphify-out/
