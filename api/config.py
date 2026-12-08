@@ -21,19 +21,25 @@ except ImportError:  # pragma: no cover - dotenv is optional
 DEFAULT_DATABASE_URL = "sqlite:///./scopelens.db"
 
 
-def database_url() -> str:
-    """SQLAlchemy URL for the single application database.
+def normalise_database_url(url: str) -> str:
+    """Turn a platform database URL into a SQLAlchemy URL.
 
     ``postgres://`` and ``postgresql://`` are the URLs managed platforms hand
     out; SQLAlchemy needs the driver in the scheme, so they are normalised to
-    ``postgresql+psycopg://`` (psycopg 3).
+    ``postgresql+psycopg://`` (psycopg 3). Anything else is returned as it
+    came in, so a SQLite file URL stays a SQLite file URL.
     """
-    url = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL).strip()
+    url = url.strip()
     if url.startswith("postgres://"):
         url = "postgresql+psycopg://" + url[len("postgres://"):]
     elif url.startswith("postgresql://"):
         url = "postgresql+psycopg://" + url[len("postgresql://"):]
     return url
+
+
+def database_url() -> str:
+    """SQLAlchemy URL for the single application database."""
+    return normalise_database_url(os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL))
 
 
 def is_sqlite(url: str | None = None) -> bool:

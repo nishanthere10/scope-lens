@@ -2,11 +2,12 @@
 
 These tests exercise the real Alembic environment against a throwaway
 database rather than mocking it, so a broken migration fails here instead of
-in production.
+in production. The database is whatever the session fixture hands over: a
+SQLite file by default, a throwaway Postgres schema when
+``SCOPELENS_TEST_DATABASE_URL`` is set.
 """
 
 import os
-import sqlite3
 
 import pytest
 from sqlalchemy import inspect, text
@@ -26,6 +27,19 @@ EXPECTED_TABLES = {
     "users",
 }
 
+LEGACY_AUDIT_DDL = """
+CREATE TABLE audit_log (
+    seq INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    input_hash TEXT NOT NULL,
+    request_type TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    prev_hash TEXT NOT NULL,
+    chain_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL
+)
+"""
+
 
 def _run_alembic(command_name: str, target: str = "head") -> None:
     from alembic import command
@@ -34,16 +48,14 @@ def _run_alembic(command_name: str, target: str = "head") -> None:
     getattr(command, command_name)(_alembic_config(), target)
 
 
-def test_migrations_apply_and_create_every_table(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'migrated.db'}")
+def test_migrations_apply_and_create_every_table():
     _run_alembic("upgrade")
 
     inspector = inspect(get_engine())
     assert EXPECTED_TABLES.issubset(set(inspector.get_table_names()))
 
 
-def test_migrations_are_idempotent(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'twice.db'}")
+def test_migrations_are_idempotent():
     _run_alembic("upgrade")
     _run_alembic("upgrade")
 
@@ -52,8 +64,7 @@ def test_migrations_are_idempotent(tmp_path, monkeypatch):
     assert revision == "0001_initial"
 
 
-def test_downgrade_removes_every_table(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'down.db'}")
+def test_downgrade_removes_every_table():
     _run_alembic("upgrade")
     _run_alembic("downgrade", "base")
 
@@ -64,8 +75,7 @@ def test_downgrade_removes_every_table(tmp_path, monkeypatch):
     assert "alembic_version" in remaining
 
 
-def test_upgrade_after_downgrade_restores_the_schema(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'roundtrip.db'}")
+def test_upgrade_after_downgrade_restores_the_schema():
     _run_alembic("upgrade")
     _run_alembic("downgrade", "base")
     _run_alembic("upgrade")
@@ -74,13 +84,12 @@ def test_upgrade_after_downgrade_restores_the_schema(tmp_path, monkeypatch):
     assert EXPECTED_TABLES.issubset(set(inspector.get_table_names()))
 
 
-def test_models_and_migrations_agree(tmp_path, monkeypatch):
+def test_models_and_migrations_agree():
     """The migration history must match the ORM models.
 
     Autogenerate is the check: if the models drift from the migrations, this
     reports pending changes and the test fails.
     """
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'drift.db'}")
     _run_alembic("upgrade")
 
     from alembic.autogenerate import compare_metadata
@@ -103,48 +112,48 @@ def _is_batch_only(diff) -> bool:
     return False
 
 
-def test_audit_chain_survives_the_schema_change(tmp_path, monkeypatch):
+def test_audit_chain_survives_the_schema_change():
     """Rows written before the migration keep verifying afterwards.
 
     This is the "zero data loss" guarantee for the audit trail: the chain
     hash covers the stored strings, so copying the rows verbatim keeps it
     verifiable.
     """
-    db = tmp_path / "carry.db"
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db}")
-
     # A pre-Alembic audit_log, written the way the old raw-sqlite3 code did.
-    conn = sqlite3.connect(str(db))
-    conn.execute(
-        """
-        CREATE TABLE audit_log (
-            seq INTEGER PRIMARY KEY AUTOINCREMENT,
-            id TEXT NOT NULL UNIQUE,
-            input_hash TEXT NOT NULL,
-            request_type TEXT NOT NULL,
-            payload_json TEXT NOT NULL,
-            prev_hash TEXT NOT NULL,
-            chain_hash TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        )
-        """
-    )
+    with get_engine().begin() as conn:
+        conn.execute(text(LEGACY_AUDIT_DDL))
+
     payload = '{"input_hash":"abc","request_type":"website"}'
     created_at = "2026-01-01T00:00:00+00:00"
     prev_hash = "0" * 64
     chain_hash = compute_chain_hash(prev_hash, payload, created_at)
-    conn.execute(
-        "INSERT INTO audit_log VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (1, "entry-1", "abc", "website", payload, prev_hash, chain_hash, created_at),
-    )
-    conn.commit()
-    conn.close()
+    with get_engine().begin() as conn:
+        conn.execute(
+            text(
+                """
+                INSERT INTO audit_log
+                    (seq, id, input_hash, request_type, payload_json, prev_hash, chain_hash, created_at)
+                VALUES (:seq, :id, :input_hash, :request_type, :payload_json, :prev_hash, :chain_hash, :created_at)
+                """
+            ),
+            {
+                "seq": 1,
+                "id": "entry-1",
+                "input_hash": "abc",
+                "request_type": "website",
+                "payload_json": payload,
+                "prev_hash": prev_hash,
+                "chain_hash": chain_hash,
+                "created_at": created_at,
+            },
+        )
 
     init_db()
 
-    conn = sqlite3.connect(str(db))
-    rows = conn.execute("SELECT id, payload_json, prev_hash, chain_hash FROM audit_log").fetchall()
-    conn.close()
+    with get_engine().connect() as conn:
+        rows = conn.execute(
+            text("SELECT id, payload_json, prev_hash, chain_hash FROM audit_log")
+        ).fetchall()
 
     assert len(rows) == 1
     assert rows[0][0] == "entry-1"
@@ -152,23 +161,20 @@ def test_audit_chain_survives_the_schema_change(tmp_path, monkeypatch):
     assert verify_chain() is True
 
 
-def test_legacy_readable_request_text_table_is_discarded(tmp_path, monkeypatch):
+def test_legacy_readable_request_text_table_is_discarded():
     """The pre-spec audit table that stored request text is dropped, not kept."""
-    db = tmp_path / "legacy.db"
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db}")
-
-    conn = sqlite3.connect(str(db))
-    conn.execute("CREATE TABLE audit_log (id TEXT, request_text TEXT)")
-    conn.execute("INSERT INTO audit_log VALUES ('x', 'secret-readable-text')")
-    conn.commit()
-    conn.close()
+    with get_engine().begin() as conn:
+        conn.execute(text("CREATE TABLE audit_log (id TEXT, request_text TEXT)"))
+        conn.execute(
+            text("INSERT INTO audit_log (id, request_text) VALUES (:id, :request_text)"),
+            {"id": "x", "request_text": "secret-readable-text"},
+        )
 
     init_db()
 
-    conn = sqlite3.connect(str(db))
-    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    columns = {row[1] for row in conn.execute("PRAGMA table_info(audit_log)")}
-    conn.close()
+    inspector = inspect(get_engine())
+    tables = set(inspector.get_table_names())
+    columns = {col["name"] for col in inspector.get_columns("audit_log")}
 
     assert "audit_log_legacy" not in tables
     assert "request_text" not in columns

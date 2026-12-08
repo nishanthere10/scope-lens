@@ -1,23 +1,13 @@
 """Audit log: HMAC chain integrity and no readable request text."""
 
-import sqlite3
-
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from api.audit import init_db, verify_chain
+from api.db import get_engine
 from api.main import app
 
 REQUEST = "Build a modern website quickly."
-
-
-def _db_path(tmp_path):
-    """The SQLite file the application is using for this test.
-
-    The audit log now lives in the application database rather than a
-    dedicated audit.db file, but the tests still poke at it with raw sqlite3
-    so that tampering is not fought by the ORM.
-    """
-    return str(tmp_path / "scopelens.db")
 
 
 def _analyse_twice():
@@ -33,44 +23,42 @@ def test_chain_verifies_after_multiple_runs(tmp_path, monkeypatch):
 
 def test_request_text_is_not_stored(tmp_path, monkeypatch):
     _analyse_twice()
-    conn = sqlite3.connect(_db_path(tmp_path))
-    rows = conn.execute("SELECT payload_json FROM audit_log").fetchall()
-    conn.close()
+    with get_engine().connect() as conn:
+        rows = conn.execute(text("SELECT payload_json FROM audit_log")).fetchall()
     assert rows
     assert all(REQUEST not in row[0] for row in rows)
 
 
 def test_tampering_breaks_the_chain(tmp_path, monkeypatch):
     _analyse_twice()
-    conn = sqlite3.connect(_db_path(tmp_path))
-    conn.execute("UPDATE audit_log SET payload_json = replace(payload_json, 'website', 'websitf') WHERE seq = 1")
-    conn.commit()
-    conn.close()
+    with get_engine().begin() as conn:
+        conn.execute(
+            text("UPDATE audit_log SET payload_json = replace(payload_json, 'website', 'websitf') WHERE seq = 1")
+        )
     assert verify_chain() is False
 
 
 def test_legacy_request_text_table_is_dropped(tmp_path, monkeypatch):
-    db = _db_path(tmp_path)
-    conn = sqlite3.connect(db)
-    conn.execute("CREATE TABLE audit_log (id TEXT, request_text TEXT)")
-    conn.execute("INSERT INTO audit_log VALUES ('x', 'secret-readable-text')")
-    conn.commit()
-    conn.close()
+    with get_engine().begin() as conn:
+        conn.execute(text("CREATE TABLE audit_log (id TEXT, request_text TEXT)"))
+        conn.execute(
+            text("INSERT INTO audit_log (id, request_text) VALUES (:id, :request_text)"),
+            {"id": "x", "request_text": "secret-readable-text"},
+        )
 
     init_db()
 
-    conn = sqlite3.connect(db)
-    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    columns = {row[1] for row in conn.execute("PRAGMA table_info(audit_log)")}
-    conn.close()
+    from sqlalchemy import inspect
+
+    inspector = inspect(get_engine())
+    tables = set(inspector.get_table_names())
+    columns = {col["name"] for col in inspector.get_columns("audit_log")}
     assert "audit_log_legacy" not in tables
     assert "request_text" not in columns
 
 
 def test_reordering_breaks_the_chain(tmp_path, monkeypatch):
     _analyse_twice()
-    conn = sqlite3.connect(_db_path(tmp_path))
-    conn.execute("UPDATE audit_log SET prev_hash = ? WHERE seq = 2", ("f" * 64,))
-    conn.commit()
-    conn.close()
+    with get_engine().begin() as conn:
+        conn.execute(text("UPDATE audit_log SET prev_hash = :hash WHERE seq = 2"), {"hash": "f" * 64})
     assert verify_chain() is False

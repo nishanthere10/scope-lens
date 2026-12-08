@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
-from api.config import database_url
+from api.config import database_url, is_production
 from api.db_models import Base
 
 logger = logging.getLogger(__name__)
@@ -140,6 +140,10 @@ def init_db() -> None:
     Alembic is the only schema authority. ``create_all`` is used as a
     fallback solely for environments where the Alembic scripts are not
     present (a wheel install without the ``alembic/`` directory).
+
+    In production a failed migration is fatal. A deployment that refuses to
+    start is recoverable; one that quietly creates whatever tables are
+    missing serves traffic against a schema nobody reviewed.
     """
     engine = get_engine()
     try:
@@ -148,5 +152,8 @@ def init_db() -> None:
         command.upgrade(_alembic_config(), "head")
         logger.info("Database migrated to head (%s)", _dialect_label(database_url()))
     except Exception:
+        if is_production():
+            logger.exception("Alembic upgrade failed; refusing to start")
+            raise
         logger.exception("Alembic upgrade failed; falling back to create_all")
         Base.metadata.create_all(engine)

@@ -41,7 +41,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     # Authorization carries the access token; the frontend origin is not
     # the API origin, so the header has to be allowed explicitly.
     allow_headers=["Content-Type", "Authorization"],

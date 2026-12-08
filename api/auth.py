@@ -128,31 +128,34 @@ def decode_access_token(token: str) -> dict:
 
 
 class _RateLimiter:
-    """Fixed-window limiter kept in process memory.
+    """Sliding-window limiter kept in process memory.
 
     ScopeLens runs as a single API process, so an in-process bucket is
     enough to blunt credential stuffing and mailbox spam. A multi-instance
     deployment would need a shared store for the limit to hold across
     instances.
+
+    The window slides rather than resetting on a fixed boundary: a caller
+    that sends its whole allowance just before the boundary would otherwise
+    get a fresh allowance immediately after it.
     """
 
     def __init__(self, limit: int, window_seconds: int) -> None:
         self._limit = limit
         self._window = window_seconds
-        self._buckets: Dict[str, List[int]] = {}
+        self._buckets: Dict[str, List[float]] = {}
         self._lock = threading.Lock()
 
     def allow(self, key: str) -> bool:
-        now = int(time.monotonic())
-        window = now // self._window
+        now = time.monotonic()
+        cutoff = now - self._window
         with self._lock:
-            entry = self._buckets.get(key)
-            if entry is None or entry[0] != window:
-                entry = [window, 0]
-                self._buckets[key] = entry
-            if entry[1] >= self._limit:
+            hits = [stamp for stamp in self._buckets.get(key, []) if stamp > cutoff]
+            if len(hits) >= self._limit:
+                self._buckets[key] = hits
                 return False
-            entry[1] += 1
+            hits.append(now)
+            self._buckets[key] = hits
             return True
 
     def reset(self) -> None:
@@ -269,12 +272,40 @@ def _consume_magic_link(session: Session, raw: str) -> User:
     return user
 
 
+def _resend_endpoint() -> str:
+    """Where the sign-in email is posted.
+
+    Resend's own API lives at ``https://api.resend.com/emails``. A hosted
+    relay (the Antideploy email service, for example) hands out its own base
+    URL in ``RESEND_API_URL`` / ``RESEND_BASE_URL``; the key that comes with
+    it belongs to that relay, not to Resend.
+    """
+    base = (
+        os.getenv("RESEND_API_URL")
+        or os.getenv("RESEND_BASE_URL")
+        or "https://api.resend.com"
+    ).strip().rstrip("/")
+    if base.endswith("/emails"):
+        return base
+    return f"{base}/emails"
+
+
+def _from_address() -> str:
+    """The sender address: ours if it is set, otherwise the provider's."""
+    return (
+        os.getenv("SCOPELENS_FROM_EMAIL", "").strip()
+        or os.getenv("EMAIL_FROM", "").strip()
+        or "ScopeLens <noreply@scopelens.app>"
+    )
+
+
 def _deliver_magic_link(email: str, token: str) -> None:
     """Send the sign-in link.
 
     Outside production the link is returned in the response and logged, so
     the flow works with no mail provider configured at all. With
-    ``RESEND_API_KEY`` set it is emailed through Resend.
+    ``RESEND_API_KEY`` set it is emailed through Resend or through the
+    configured relay.
     """
     link = f"{frontend_url()}/login?{urlencode({'token': token})}"
     api_key = os.getenv("RESEND_API_KEY", "").strip()
@@ -283,10 +314,10 @@ def _deliver_magic_link(email: str, token: str) -> None:
         return
     try:
         httpx.post(
-            "https://api.resend.com/emails",
+            _resend_endpoint(),
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
             json={
-                "from": os.getenv("SCOPELENS_FROM_EMAIL", "ScopeLens <noreply@scopelens.app>"),
+                "from": _from_address(),
                 "to": [email],
                 "subject": "Your ScopeLens sign-in link",
                 "text": f"Sign in to ScopeLens: {link}\n\nThis link expires in 15 minutes.",
