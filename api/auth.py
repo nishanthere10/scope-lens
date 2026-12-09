@@ -313,7 +313,7 @@ def _deliver_magic_link(email: str, token: str) -> None:
         logger.warning("Magic link for %s (no mail provider configured): %s", email, link)
         return
     try:
-        httpx.post(
+        response = httpx.post(
             _resend_endpoint(),
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
             json={
@@ -324,6 +324,8 @@ def _deliver_magic_link(email: str, token: str) -> None:
             },
             timeout=10.0,
         )
+        if response.status_code >= 400:
+            logger.error("Magic link delivery failed (%s): %s", response.status_code, response.text)
     except httpx.HTTPError:
         logger.exception("Could not send the magic link email")
 

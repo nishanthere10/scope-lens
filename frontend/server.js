@@ -29,6 +29,9 @@ const API_ORIGIN = (process.env.API_ORIGIN || "").replace(/\/+$/, "");
 const API_PATHS = ["/analyse", "/health", "/auth", "/projects"];
 
 function isApiPath(pathname) {
+  if (pathname === "/auth/callback") {
+    return false;
+  }
   return API_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
