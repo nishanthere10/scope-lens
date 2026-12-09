@@ -81,3 +81,8 @@ pytest-out*.txt
 graphify-out/
 .neon
 node_modules/
+
+# Local scratch, session summaries, and audit reports
+PHASE_1_2_SUMMARY.md
+current.md
+scopelens-round2-report.md
