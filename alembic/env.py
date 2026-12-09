@@ -10,7 +10,7 @@ from logging.config import fileConfig
 from sqlalchemy import engine_from_config, pool
 
 from alembic import context
-from api.config import database_url
+from api.config import direct_database_url
 from api.db_models import Base
 
 config = context.config
@@ -25,7 +25,7 @@ target_metadata = Base.metadata
 def run_migrations_offline() -> None:
     """Emit SQL to stdout without connecting (used for review/diffing)."""
     context.configure(
-        url=database_url(),
+        url=direct_database_url(),
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -39,7 +39,7 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     """Run migrations against a live connection."""
     configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = database_url()
+    configuration["sqlalchemy.url"] = direct_database_url()
 
     connectable = engine_from_config(
         configuration,

@@ -42,6 +42,31 @@ def database_url() -> str:
     return normalise_database_url(os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL))
 
 
+def direct_database_url() -> str:
+    """Direct (non-pooled) SQLAlchemy URL for schema migrations.
+
+    Managed Postgres providers like Neon issue both a pooled ``DATABASE_URL``
+    (``-pooler`` host) for runtime queries and a direct ``DATABASE_URL_UNPOOLED``
+    for Alembic DDL/migrations. Only use ``DATABASE_URL_UNPOOLED`` when
+    ``DATABASE_URL`` is a matching pooled Postgres URL so test overrides via
+    ``monkeypatch.setenv("DATABASE_URL", ...)`` are never hijacked.
+    """
+    from urllib.parse import urlparse
+
+    url = database_url()
+    if url.startswith("sqlite"):
+        return url
+    unpooled = os.getenv("DATABASE_URL_UNPOOLED", "").strip()
+    if not unpooled:
+        return url
+    norm_unpooled = normalise_database_url(unpooled)
+    pooled_host = (urlparse(url).hostname or "").replace("-pooler", "")
+    unpooled_host = urlparse(norm_unpooled).hostname or ""
+    if pooled_host and pooled_host == unpooled_host:
+        return norm_unpooled
+    return url
+
+
 def is_sqlite(url: str | None = None) -> bool:
     return (url or database_url()).startswith("sqlite")
 

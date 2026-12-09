@@ -79,3 +79,5 @@ pytest-out*.txt
 
 # Local graphify knowledge graph output
 graphify-out/
+.neon
+node_modules/
